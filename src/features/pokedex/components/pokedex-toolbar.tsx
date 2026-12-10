@@ -100,6 +100,7 @@ export function DexTabs({
   showAll,
   value,
   onChange,
+  label = "Pokédex",
 }: {
   dexes: GamePokedex[];
   /** Validated species count per dex id. */
@@ -108,6 +109,7 @@ export function DexTabs({
   showAll: boolean;
   value: string;
   onChange: (dex: string) => void;
+  label?: string;
 }) {
   if (dexes.length === 1 && !showAll) return null;
   const options = [
@@ -122,7 +124,7 @@ export function DexTabs({
   return (
     <div
       role="group"
-      aria-label="Pokédex"
+      aria-label={label}
       className="-mx-1 flex [scrollbar-width:none] gap-2 overflow-x-auto px-1 pb-0.5"
     >
       {options.map((option) => {

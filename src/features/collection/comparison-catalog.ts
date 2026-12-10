@@ -22,12 +22,11 @@ export function getComparisonCatalogs(): Record<CollectionId, ComparisonCatalog>
     Object.values(VERSION_GROUPS).map((group) => {
       const { entries, hasOutsideDex } = getCatalog(group.id);
       const speciesIds = entries.map(({ id }) => id);
-      const dexes = group.pokedexes.map(({ id, label }) => ({
+      const dexes = group.pokedexes.map(({ id }) => ({
         id,
-        label,
         speciesIds: entries.filter((entry) => inDex(entry, id)).map((entry) => entry.id),
       }));
-      if (hasOutsideDex) dexes.push({ id: ALL_DEX, label: "Todos compatíveis", speciesIds });
+      if (hasOutsideDex) dexes.push({ id: ALL_DEX, speciesIds });
       const formIds = entries.flatMap((entry) =>
         entry.hasLearnset && regionalSpecies.has(entry.id) ? entry.forms.map(({ id }) => id) : [],
       );
@@ -44,13 +43,7 @@ export function getComparisonCatalogs(): Record<CollectionId, ComparisonCatalog>
         id,
         {
           speciesIds,
-          dexes: [
-            {
-              id: tracker.dex,
-              label: tracker.dex === "national" ? "Pokédex Nacional" : "Espécies lançadas",
-              speciesIds,
-            },
-          ],
+          dexes: [{ id: tracker.dex, speciesIds }],
         } satisfies ComparisonCatalog,
       ];
     }),

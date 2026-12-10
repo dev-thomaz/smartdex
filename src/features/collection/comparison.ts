@@ -2,7 +2,7 @@ import type { CollectionForm, CollectionSpecies, OwnedForms } from "@/types/doma
 
 export interface ComparisonCatalog {
   speciesIds: number[];
-  dexes: { id: string; label: string; speciesIds: number[] }[];
+  dexes: { id: string; speciesIds: number[] }[];
   formIds?: number[];
 }
 

@@ -51,7 +51,7 @@ describe("collection tools", () => {
     expect(useCollectionStore.getState().caught["pokemon-home"]).toEqual(new Set([1025]));
   });
 
-  it("offers only other sources with progress and shows compatible missing species", async () => {
+  it("offers destinations and other sources with progress and shows compatible missing species", async () => {
     const user = userEvent.setup();
     await useCollectionStore.getState().importCollections(
       {
@@ -67,6 +67,9 @@ describe("collection tools", () => {
 
     const destination = screen.getByRole<HTMLSelectElement>("combobox", { name: /Destino/ });
     expect(destination.value).toBe("firered");
+    expect(new Set([...destination.options].map((option) => option.value))).toEqual(
+      new Set(["", "firered", "lets-go-pikachu", "pokemon-home"]),
+    );
     const source = screen.getByRole("combobox", { name: /Origem/ });
     expect(
       new Set(
@@ -84,10 +87,11 @@ describe("collection tools", () => {
     expect(screen.getByText("Nenhum Pokémon da origem está faltando no destino.")).toBeTruthy();
 
     await user.selectOptions(source, "pokemon-home");
-    const dex = screen.getByRole<HTMLSelectElement>("combobox", { name: "Pokédex do destino" });
-    expect(dex.value).toBe("kanto");
+    const dexes = within(screen.getByRole("group", { name: "Pokédex do destino" }));
+    expect(dexes.getByRole("button", { name: /Kanto/, pressed: true })).toBeTruthy();
     expect(screen.queryByText("Treecko")).toBeNull();
-    await user.selectOptions(dex, "national");
+    await user.click(dexes.getByRole("button", { name: /Nacional/ }));
+    expect(dexes.getByRole("button", { name: /Nacional/, pressed: true })).toBeTruthy();
     expect(screen.getByText("Treecko")).toBeTruthy();
 
     await user.selectOptions(destination, "lets-go-pikachu");
@@ -98,9 +102,31 @@ describe("collection tools", () => {
     ).not.toContain("lets-go-pikachu");
   });
 
+  it("leaves an unplayed destination from the link unselected and explains the progress rule", async () => {
+    await useCollectionStore.getState().setCaught("pokemon-go", 132, true);
+    render(
+      <ComparisonView species={collectionCatalog.species} catalogs={getComparisonCatalogs()} />,
+    );
+
+    const destination = screen.getByRole<HTMLSelectElement>("combobox", { name: /Destino/ });
+    expect(destination.value).toBe("");
+    expect([...destination.options].map((option) => option.value)).toEqual(["", "pokemon-go"]);
+    expect(
+      screen.getByText(/apenas jogos e coleções com pelo menos um Pokémon obtido/i),
+    ).toBeTruthy();
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: /Origem/ }).disabled).toBe(true);
+
+    await act(() => useCollectionStore.getState().setCaught("firered", 1, true));
+    expect(destination.value).toBe("firered");
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: /Origem/ }).disabled).toBe(
+      false,
+    );
+  });
+
   it("records Muk's forms separately and uses the selected destination dex for exact matches", async () => {
     const user = userEvent.setup();
     await useCollectionStore.getState().setCaught("pokemon-home", 89, true);
+    await useCollectionStore.getState().setCaught("brilliant-diamond", 393, true);
     const home = render(<TrackerView id="pokemon-home" {...getTrackerDex("pokemon-home")} />);
     await user.type(screen.getByRole("searchbox"), "Muk de Alola");
     await user.click(await screen.findByText("Forma a informar"));
@@ -120,9 +146,10 @@ describe("collection tools", () => {
     );
     await user.selectOptions(screen.getByRole("combobox", { name: /Origem/ }), "pokemon-home");
     expect(screen.queryByText("Muk")).toBeNull();
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: "Pokédex do destino" }),
-      "national",
+    await user.click(
+      within(screen.getByRole("group", { name: "Pokédex do destino" })).getByRole("button", {
+        name: /Nacional/,
+      }),
     );
     const unconfirmed = screen.getByRole("region", { name: "Formas sem registro no destino" });
     expect(within(unconfirmed).getByText("De Alola")).toBeTruthy();

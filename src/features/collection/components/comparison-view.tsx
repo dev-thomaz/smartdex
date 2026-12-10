@@ -9,11 +9,15 @@ import {
   COLLECTION_TRACKERS,
   getCollectionHref,
   getCollectionLabel,
+  getGameVersionGroup,
   getHomeTransferMode,
   isCollectionId,
+  isGameId,
   isTrackerId,
   type CollectionId,
 } from "@/features/games/config";
+import { DexTabs } from "@/features/pokedex/components/pokedex-toolbar";
+import { ALL_DEX } from "@/features/pokedex/filters";
 import { useCollectionStore } from "@/stores/collection-store";
 import { usePreferencesStore } from "@/stores/preferences-store";
 import type { CollectionSpecies } from "@/types/domain";
@@ -52,22 +56,26 @@ export function ComparisonView({
   const caught = useCollectionStore((s) => s.caught);
   const ownedForms = useCollectionStore((s) => s.forms);
   const ready = useCollectionStore((s) => s.status === "ready" || s.status === "error");
-  const destination =
+  const preferredDestination =
     selectedDestination ?? (isCollectionId(requested) ? requested : (lastGame ?? ""));
-  const destinationCatalog = destination ? catalogs[destination] : null;
-  const destinationDexes = destinationCatalog?.dexes ?? [];
-  const destinationDex =
-    destinationDexes.find((dex) => dex.id === selectedDex) ?? destinationDexes[0];
 
   const dexSets = useMemo(
     () => new Map(COLLECTION_IDS.map((id) => [id, new Set(catalogs[id].speciesIds)])),
     [catalogs],
   );
-  const sources = options.filter(({ id }) => {
-    if (id === destination) return false;
+  const withProgress = options.filter(({ id }) => {
     const allowed = dexSets.get(id);
     return [...(caught[id] ?? empty)].some((speciesId) => allowed?.has(speciesId));
   });
+  const destination = withProgress.some(({ id }) => id === preferredDestination)
+    ? preferredDestination
+    : "";
+  const destinationCatalog = destination ? catalogs[destination] : null;
+  const destinationDexes = destinationCatalog?.dexes ?? [];
+  const destinationDex =
+    destinationDexes.find((dex) => dex.id === selectedDex) ?? destinationDexes[0];
+
+  const sources = withProgress.filter(({ id }) => id !== destination);
   const source = sources.some(({ id }) => id === selectedSource) ? selectedSource : "";
   const differences =
     destination && source && destinationDex
@@ -97,6 +105,9 @@ export function ComparisonView({
         <p className="text-muted-foreground">
           Veja quais Pokémon obtidos na origem são compatíveis com o destino e ainda faltam nele.
         </p>
+        <p id="comparison-progress-note" className="text-sm text-muted-foreground">
+          Apenas jogos e coleções com pelo menos um Pokémon obtido aparecem nos seletores.
+        </p>
       </header>
       <div className="grid gap-4 rounded-2xl border bg-card p-4 sm:grid-cols-2 sm:p-5">
         <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold">
@@ -104,6 +115,8 @@ export function ComparisonView({
           <select
             className={selectClass}
             value={destination}
+            aria-describedby="comparison-progress-note"
+            disabled={!ready || withProgress.length === 0}
             onChange={(event) => {
               const id = event.target.value;
               setDestination(isCollectionId(id) ? id : "");
@@ -112,34 +125,19 @@ export function ComparisonView({
             }}
           >
             <option value="">Selecione um jogo ou coleção</option>
-            {options.map(({ id, name }) => (
+            {withProgress.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
               </option>
             ))}
           </select>
         </label>
-        {destinationDexes.length > 1 && (
-          <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold sm:col-start-1 sm:row-start-2">
-            Pokédex do destino
-            <select
-              className={selectClass}
-              value={destinationDex?.id}
-              onChange={(event) => setDex(event.target.value)}
-            >
-              {destinationDexes.map(({ id, label }) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
         <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold">
           Origem · onde você já tem
           <select
             className={selectClass}
             value={source}
+            aria-describedby="comparison-progress-note"
             disabled={!ready || !destination || sources.length === 0}
             onChange={(event) => {
               const id = event.target.value;
@@ -154,14 +152,28 @@ export function ComparisonView({
             ))}
           </select>
         </label>
+        {isGameId(destination) && destinationDex && destinationDexes.length > 1 && (
+          <div className="min-w-0 sm:col-span-2">
+            <DexTabs
+              label="Pokédex do destino"
+              dexes={getGameVersionGroup(destination).pokedexes}
+              sizes={Object.fromEntries(
+                destinationDexes.map(({ id, speciesIds }) => [id, speciesIds.length]),
+              )}
+              showAll={destinationDexes.some(({ id }) => id === ALL_DEX)}
+              value={destinationDex.id}
+              onChange={setDex}
+            />
+          </div>
+        )}
       </div>
       {!ready ? (
         <p role="status" className="text-muted-foreground">
           Carregando seu progresso…
         </p>
-      ) : destination && sources.length === 0 ? (
+      ) : withProgress.length < 2 ? (
         <p role="status" className="text-muted-foreground">
-          Marque um Pokémon como obtido em outra coleção para comparar.
+          Marque pelo menos um Pokémon como obtido em dois jogos ou coleções para comparar.
         </p>
       ) : (
         destination &&
