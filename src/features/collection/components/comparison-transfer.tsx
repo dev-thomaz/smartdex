@@ -6,10 +6,16 @@ import { toast } from "sonner";
 
 import { PokemonArtwork } from "@/components/pokemon/pokemon-artwork";
 import { Button } from "@/components/ui/button";
-import { getCollectionLabel, type CollectionId } from "@/features/games/config";
-import { useCollectionStore } from "@/stores/collection-store";
+import {
+  canTransferViaHome,
+  getCollectionLabel,
+  POKEMON_HOME_ID,
+  type CollectionId,
+} from "@/features/games/config";
+import { useCollectionStore, useOwnedSet } from "@/stores/collection-store";
 
 import type { ComparisonMatch } from "../comparison";
+import { hasTransferDuplicate } from "../forms";
 import { collectionEntryKey, CollectionSpeciesList } from "./collection-species-list";
 
 export function ComparisonTransfer({
@@ -23,12 +29,34 @@ export function ComparisonTransfer({
 }) {
   const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [viaHome, setViaHome] = useState(false);
   const transfer = useCollectionStore((state) => state.transferOwned);
   const setOwned = useCollectionStore((state) => state.setOwned);
-  const selectable = candidates.filter((entry) => entry.available && entry.compatible);
+  const homeOwned = useOwnedSet(POKEMON_HOME_ID);
+  const homeForms = useCollectionStore((state) => state.forms[POKEMON_HOME_ID]);
+  const canUseHome = canTransferViaHome(source, destination);
+  const transferDestination = viaHome ? POKEMON_HOME_ID : destination;
+  const homeDuplicates = candidates
+    .filter(({ id, form }) => hasTransferDuplicate(homeOwned.has(id), homeForms?.[id], form?.id))
+    .map(collectionEntryKey);
+  const alreadyInHome = new Set(viaHome ? homeDuplicates : []);
+  const selectable = candidates.filter(
+    (entry) => entry.available && entry.compatible && !alreadyInHome.has(collectionEntryKey(entry)),
+  );
   const selected = selectable.filter((entry) => selection.has(collectionEntryKey(entry)));
   const selectedIds = new Set(selected.map(collectionEntryKey));
   const matches = new Map(candidates.map((entry) => [collectionEntryKey(entry), entry]));
+
+  function changeTransferRoute(throughHome: boolean) {
+    setViaHome(throughHome);
+    if (throughHome) {
+      setSelection((current) => {
+        const next = new Set(current);
+        for (const id of homeDuplicates) next.delete(id);
+        return next;
+      });
+    }
+  }
 
   function toggle(id: number) {
     setSelection((current) => {
@@ -55,15 +83,16 @@ export function ComparisonTransfer({
     try {
       await transfer(
         source,
-        destination,
+        transferDestination,
         selected.map((entry) => ({
           speciesId: entry.id,
           formId: entry.form?.id,
         })),
       );
       setSelection(new Set());
+      const count = `${selected.length} Pokémon ${selected.length === 1 ? "transferido" : "transferidos"}`;
       toast.success(
-        `${selected.length} Pokémon ${selected.length === 1 ? "transferido" : "transferidos"} no SmartDex.`,
+        viaHome ? `${count} para o Pokémon HOME no SmartDex.` : `${count} no SmartDex.`,
       );
     } catch (error) {
       toast.error(
@@ -87,11 +116,33 @@ export function ComparisonTransfer({
           Selecionar todos
         </Button>
       </div>
+      {canUseHome && (
+        <div className="rounded-xl border bg-card px-3">
+          <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={viaHome}
+              disabled={busy}
+              onChange={(event) => changeTransferRoute(event.target.checked)}
+              aria-describedby={viaHome ? "transfer-via-home-note" : undefined}
+              className="size-4 shrink-0 accent-primary focus-visible:ring-3 focus-visible:ring-ring"
+            />
+            Intermediar pelo Pokémon HOME
+          </label>
+          {viaHome && (
+            <p id="transfer-via-home-note" className="pb-3 pl-7 text-sm text-muted-foreground">
+              O lote vai para o HOME. Depois, selecione Pokémon HOME como origem para concluir a
+              transferência.
+            </p>
+          )}
+        </div>
+      )}
       <CollectionSpeciesList
         species={candidates}
         selection={{
           ids: selectedIds,
           matches,
+          alreadyInHome,
           onToggle: toggle,
           onToggleAvailable: toggleAvailable,
           disabled: busy,
@@ -106,7 +157,7 @@ export function ComparisonTransfer({
             Selecionados ({selected.length})
           </h2>
           <p className="text-sm text-muted-foreground">
-            {getCollectionLabel(source).name} → {getCollectionLabel(destination).name}
+            {getCollectionLabel(source).name} → {getCollectionLabel(transferDestination).name}
           </p>
           <ul className="flex flex-wrap gap-2" aria-label="Pokémon selecionados">
             {selected.map((entry) => {
@@ -153,7 +204,8 @@ export function ComparisonTransfer({
               Cancelar
             </Button>
             <Button className="min-h-11" disabled={busy} onClick={() => void confirmTransfer()}>
-              <ArrowRight aria-hidden="true" /> {busy ? "Transferindo…" : "Transferir"}
+              <ArrowRight aria-hidden="true" />{" "}
+              {busy ? "Transferindo…" : viaHome ? "Transferir para o HOME" : "Transferir"}
             </Button>
           </div>
         </section>

@@ -77,6 +77,44 @@ describe("collection tools", () => {
     expect(useCollectionStore.getState().caught["pokemon-home"]).toEqual(new Set([1025]));
   });
 
+  it("clears only HOME after confirmation and allows previously marked forms to be marked again", async () => {
+    const user = userEvent.setup();
+    const store = useCollectionStore.getState;
+    await store().toggleOwned("pokemon-home", 89, 10113);
+    await store().toggleOwned("pokemon-home", 89, 89);
+    await store().toggleOwned("pokemon-home", 89, 89);
+    await store().setCaught("pokemon-home", 1025, true);
+    await store().setCaught("sword", 403, true);
+    await store().setCaught("pokemon-go", 132, true);
+    const tracker = <TrackerView id="pokemon-home" {...getTrackerDex("pokemon-home")} />;
+    const view = render(tracker);
+    await user.click(screen.getByRole("radio", { name: "Tenho agora" }));
+    await user.click(screen.getByRole("button", { name: "Limpar progresso" }));
+    const dialog = screen.getByRole("dialog", { name: "Limpar progresso do Pokémon HOME?" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(store().owned["pokemon-home"]).toEqual(new Set([89, 1025]));
+
+    await user.click(screen.getByRole("button", { name: "Limpar progresso" }));
+    await user.click(screen.getByRole("button", { name: "Limpar Pokémon HOME" }));
+    await screen.findByRole("radio", { name: "Todos", checked: true });
+    expect(store().caught["pokemon-home"]).toEqual(new Set());
+
+    view.unmount();
+    await closeDB();
+    resetCollectionStore();
+    await store().hydrate();
+    expect(store().owned["pokemon-home"]).toEqual(new Set());
+    expect(store().forms["pokemon-home"]).toEqual({});
+    expect(store().knownForms["pokemon-home"]).toEqual({});
+    expect(store().caught.sword).toEqual(new Set([403]));
+    expect(store().caught["pokemon-go"]).toEqual(new Set([132]));
+    render(tracker);
+    await user.type(screen.getByRole("searchbox"), "Muk de Alola");
+    await user.click(await screen.findByText("Formas"));
+    await user.click(screen.getByRole("button", { name: "Muk De Alola obtido", pressed: false }));
+    expect(store().forms["pokemon-home"]).toEqual({ 89: [10113] });
+  });
+
   it("offers destinations and other sources with progress and shows compatible missing species", async () => {
     const user = userEvent.setup();
     await useCollectionStore.getState().importCollections(
@@ -239,5 +277,78 @@ describe("collection tools", () => {
     expect(useCollectionStore.getState().caught["brilliant-diamond"]).toEqual(
       new Set([387, 404, 405]),
     );
+  });
+
+  it("saves the batch in an empty HOME and updates the game only on the second transfer", async () => {
+    const user = userEvent.setup();
+    const store = useCollectionStore.getState;
+    await store().importCollections(
+      {
+        sword: { caught: [403, 405], updatedAt: "" },
+        "brilliant-diamond": { caught: [387], updatedAt: "" },
+      },
+      "merge",
+    );
+    const comparison = (
+      <ComparisonView species={collectionCatalog.species} catalogs={getComparisonCatalogs()} />
+    );
+    const view = render(comparison);
+    await chooseGame(user, /Destino/, "Pokémon Brilliant Diamond");
+    await chooseGame(user, /Origem/, "Pokémon Sword");
+    await user.click(screen.getByRole("checkbox", { name: "Intermediar pelo Pokémon HOME" }));
+    await user.click(screen.getByRole("button", { name: "Selecionar todos" }));
+    expect(screen.getByText("Pokémon Sword → Pokémon HOME")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Transferir para o HOME" }));
+    await screen.findByRole("button", { name: "Marcar Shinx na Living Dex" });
+    expect(store().owned.sword).toEqual(new Set());
+    expect(store().caught.sword).toEqual(new Set([403, 405]));
+    expect(store().caught["brilliant-diamond"]).toEqual(new Set([387]));
+    expect(store().owned["brilliant-diamond"]).toEqual(new Set([387]));
+
+    view.unmount();
+    await closeDB();
+    resetCollectionStore();
+    await store().hydrate();
+    expect(store().owned["pokemon-home"]).toEqual(new Set([403, 405]));
+    render(comparison);
+    await chooseGame(user, /Destino/, "Pokémon Brilliant Diamond");
+    await chooseGame(user, /Origem/, "Pokémon HOME");
+    expect(screen.queryByRole("checkbox", { name: "Intermediar pelo Pokémon HOME" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Selecionar todos" }));
+    expect(screen.getByText("Pokémon HOME → Pokémon Brilliant Diamond")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Transferir" }));
+    await screen.findByText("Nenhum Pokémon da origem está faltando no destino.");
+    expect(store().owned["pokemon-home"]).toEqual(new Set());
+    expect(store().caught["brilliant-diamond"]).toEqual(new Set([387, 403, 405]));
+    expect(store().owned["brilliant-diamond"]).toEqual(new Set([387, 403, 405]));
+  });
+
+  it("keeps an existing HOME entry out of the batch without blocking the other selections", async () => {
+    const user = userEvent.setup();
+    const store = useCollectionStore.getState;
+    await store().importCollections(
+      {
+        sword: { caught: [403, 405], updatedAt: "" },
+        "brilliant-diamond": { caught: [387], updatedAt: "" },
+        "pokemon-home": { caught: [403], updatedAt: "" },
+      },
+      "merge",
+    );
+    render(
+      <ComparisonView species={collectionCatalog.species} catalogs={getComparisonCatalogs()} />,
+    );
+    await chooseGame(user, /Destino/, "Pokémon Brilliant Diamond");
+    await chooseGame(user, /Origem/, "Pokémon Sword");
+    await user.click(screen.getByRole("button", { name: "Selecionar todos" }));
+    await user.click(screen.getByRole("checkbox", { name: "Intermediar pelo Pokémon HOME" }));
+    expect(screen.getByRole("region", { name: "Selecionados (1)" })).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Selecionar Shinx" }).disabled,
+    ).toBe(true);
+    expect(screen.getByText("Já está no Pokémon HOME")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Transferir para o HOME" }));
+    await screen.findByRole("button", { name: "Marcar Luxray na Living Dex" });
+    expect(store().owned.sword).toEqual(new Set([403]));
+    expect(store().owned["pokemon-home"]).toEqual(new Set([403, 405]));
   });
 });

@@ -676,8 +676,10 @@ export const GAMES = Object.fromEntries(GAME_LIST.map((g) => [g.id, g])) as Reco
 export const GAME_IDS = GAME_LIST.map((g) => g.id) as GameId[];
 export const DEFAULT_GAME: GameId = "sword";
 
+export const POKEMON_HOME_ID = "pokemon-home";
+
 export const COLLECTION_TRACKERS = {
-  "pokemon-home": {
+  [POKEMON_HOME_ID]: {
     name: "Pokémon HOME",
     accent: "oklch(0.60 0.14 158)",
     coverPokemonId: 133,
@@ -720,6 +722,12 @@ export function getHomeTransferMode(id: CollectionId) {
   return isGameId(id)
     ? (HOME_DESTINATIONS[GAMES[id].versionGroup] ?? "unavailable")
     : "unavailable";
+}
+
+export function canTransferViaHome(source: CollectionId, destination: CollectionId) {
+  if (source === POKEMON_HOME_ID) return false;
+  const mode = getHomeTransferMode(destination);
+  return mode === "connected" || (mode === "return-only" && getHomeTransferMode(source) === mode);
 }
 
 // Obtainable in GO but excluded by PvPoke's PvP-oriented release flags.

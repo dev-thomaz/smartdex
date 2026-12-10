@@ -3,7 +3,7 @@
 import { create } from "zustand";
 
 import type { BackupCollection } from "@/features/collection/backup";
-import { mergeOwnedForms } from "@/features/collection/forms";
+import { hasTransferDuplicate, mergeOwnedForms } from "@/features/collection/forms";
 import { isCollectionId, type CollectionId } from "@/features/games/config";
 import { readAllCollections, updateCollections, type StoredCollection } from "@/lib/storage/db";
 import type { OwnedForms, OwnedPokemon } from "@/types/domain";
@@ -38,6 +38,7 @@ interface CollectionState {
     destination: CollectionId,
     pokemon: readonly OwnedPokemon[],
   ) => Promise<void>;
+  clearCollection: (game: CollectionId) => Promise<void>;
   importCollections: (
     collections: Partial<Record<CollectionId, BackupCollection>>,
     mode: "merge" | "replace",
@@ -238,8 +239,7 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
           if (
             !hasSource ||
             (item.formId === undefined && sourceForms?.length) ||
-            hasOwned(to, item) ||
-            (to.owned.includes(item.speciesId) && !destinationForms?.length)
+            hasTransferDuplicate(to.owned.includes(item.speciesId), destinationForms, item.formId)
           ) {
             throw new TransferConflict(
               "A posse de um Pokémon mudou. Revise os selecionados e tente novamente.",
@@ -250,6 +250,10 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
         }
         return [from, to];
       });
+    },
+
+    async clearCollection(game) {
+      await mutate([game], () => [readRecord(game)]);
     },
 
     async importCollections(collections, mode) {

@@ -1,5 +1,14 @@
 import type { OwnedForms } from "@/types/domain";
 
+export function hasTransferDuplicate(
+  owned: boolean,
+  forms: readonly number[] | undefined,
+  formId?: number,
+): boolean {
+  if (formId === undefined) return owned;
+  return forms?.length ? forms.includes(formId) : owned;
+}
+
 export function mergeOwnedForms(
   base: OwnedForms,
   incoming: OwnedForms,

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useDeferredValue, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { COLLECTION_TRACKERS, type TrackerId } from "@/features/games/config";
+import { COLLECTION_TRACKERS, POKEMON_HOME_ID, type TrackerId } from "@/features/games/config";
 import { SearchField, StatusChips } from "@/features/pokedex/components/pokedex-toolbar";
 import {
   ALL_DEX,
@@ -19,6 +19,7 @@ import type { CollectionSpecies } from "@/types/domain";
 import { computeProgressForSpecies } from "../progress";
 import { CollectionModeChips, type CollectionMode } from "./collection-mode-chips";
 import { CollectionSpeciesList } from "./collection-species-list";
+import { HomeProgressReset } from "./home-progress-reset";
 import { ProgressMeter } from "./progress-meter";
 
 const EMPTY_FORMS = {};
@@ -76,11 +77,14 @@ export function TrackerView({
             Sua coleção fica salva neste navegador.
           </p>
         </div>
-        <Button asChild variant="outline" className="min-h-11 gap-2">
-          <Link href={{ pathname: "/comparar", query: { destino: id } }}>
-            <ArrowLeftRight aria-hidden="true" /> Comparar
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" className="min-h-11 gap-2">
+            <Link href={{ pathname: "/comparar", query: { destino: id } }}>
+              <ArrowLeftRight aria-hidden="true" /> Comparar
+            </Link>
+          </Button>
+          {id === POKEMON_HOME_ID && <HomeProgressReset onCleared={() => setStatus("all")} />}
+        </div>
       </header>
       <section
         aria-label="Progresso da coleção"

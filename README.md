@@ -26,10 +26,13 @@ próprio progresso. A biblioteca também oferece coleções manuais para Pokémo
   para atualizar a posse, mantendo o registro da Pokédex.
 - **Pokémon HOME e Pokémon GO**: listas por espécie com busca, filtros de obtidos e faltantes,
   progresso e backup no SmartDex. O HOME usa a Pokédex Nacional da PokéAPI e o GO usa os lançamentos
-  registrados pelo PvPoke, complementados com lançamentos confirmados pela equipe do jogo.
+  registrados pelo PvPoke, complementados com lançamentos confirmados pela equipe do jogo. Na tela
+  do HOME, **Limpar progresso** apaga as marcações locais dessa coleção após confirmação.
 - **Comparar coleções** (`/comparar`): veja em uma lista os Pokémon registrados na origem que faltam
   na Pokédex selecionada do destino. Ajuste a Living Dex em cada linha e selecione os Pokémon
   disponíveis para registrar a transferência em lote. O registro da Pokédex de origem é preservado.
+  Em comparações compatíveis, **Intermediar pelo Pokémon HOME** envia o lote ao HOME primeiro.
+  Selecione o HOME como origem para registrar a segunda etapa e atualizar o jogo de destino.
 - **Página do Pokémon**: arte oficial, tipos, altura, peso, habilidades, texto da Pokédex do jogo,
   formas regionais, atributos base, golpes (nível, TM, TR, Egg Moves, tutor), cadeia evolutiva com
   condições em português, fraquezas/resistências/imunidades e locais de encontro (incluindo Max
