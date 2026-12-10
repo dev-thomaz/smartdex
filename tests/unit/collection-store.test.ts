@@ -139,7 +139,7 @@ describe("Living Dex transfers", () => {
     await store().setCaught("brilliant-diamond", 387, true);
     await writeCollection({
       gameId: "brilliant-diamond",
-      caught: [387],
+      caught: [387, 405],
       owned: [387, 405],
       updatedAt: "2026-12-10",
     });
@@ -154,7 +154,7 @@ describe("Living Dex transfers", () => {
     expect(store().owned["pokemon-home"]).toEqual(new Set([403, 405]));
     await store().transferOwned("pokemon-home", "brilliant-diamond", [{ speciesId: 403 }]);
     await reopen();
-    expect(store().caught["brilliant-diamond"]).toEqual(new Set([387, 403]));
+    expect(store().caught["brilliant-diamond"]).toEqual(new Set([387, 405, 403]));
     expect(store().owned["pokemon-home"]).toEqual(new Set([405]));
   });
 });

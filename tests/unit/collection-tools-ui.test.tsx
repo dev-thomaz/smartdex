@@ -9,6 +9,9 @@ import { collectionCatalog, getTrackerDex } from "@/features/collection/catalog"
 import { getComparisonCatalogs } from "@/features/collection/comparison-catalog";
 import { ComparisonView } from "@/features/collection/components/comparison-view";
 import { TrackerView } from "@/features/collection/components/tracker-view";
+import { getCatalog } from "@/features/pokedex/catalog";
+import { CatalogProvider } from "@/features/pokedex/catalog-context";
+import { PokedexView } from "@/features/pokedex/components/pokedex-view";
 import { closeDB } from "@/lib/storage/db";
 import { resetCollectionStore, useCollectionStore } from "@/stores/collection-store";
 
@@ -31,7 +34,10 @@ beforeEach(async () => {
   resetCollectionStore();
   await useCollectionStore.getState().hydrate();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -352,28 +358,84 @@ describe("collection tools", () => {
     expect(store().owned["pokemon-home"]).toEqual(new Set([403, 405]));
   });
 
-  it("transfers HOME Pokémon even if another result already belongs to the destination Living Dex", async () => {
+  it("lets the whole HOME batch leave for Brilliant Diamond even when the game already owns a Pokémon", async () => {
     const user = userEvent.setup();
     const store = useCollectionStore.getState;
-    await store().importCollections(
-      {
-        "pokemon-home": { caught: [403, 405], updatedAt: "" },
-        "brilliant-diamond": { caught: [387], owned: [387, 405], updatedAt: "" },
-      },
-      "merge",
-    );
-    render(
+    await store().setCaught("pokemon-home", 403, true);
+    await store().setCaught("pokemon-home", 405, true);
+    await store().setCaught("brilliant-diamond", 387, true);
+    await store().setCaught("brilliant-diamond", 405, true);
+    await store().setCaught("brilliant-diamond", 405, false);
+    const view = render(
       <ComparisonView species={collectionCatalog.species} catalogs={getComparisonCatalogs()} />,
     );
     await chooseGame(user, /Destino/, "Pokémon Brilliant Diamond");
     await chooseGame(user, /Origem/, "Pokémon HOME");
     await user.click(screen.getByRole("button", { name: "Selecionar todos" }));
-    expect(screen.getByRole("region", { name: "Selecionados (1)" })).toBeTruthy();
-    expect(screen.getByText("Já está na Living Dex do destino")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Selecionados (2)" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Transferir" }));
-    await screen.findByText("1 Pokémon encontrado");
-    expect(store().owned["pokemon-home"]).toEqual(new Set([405]));
-    expect(store().caught["brilliant-diamond"]).toEqual(new Set([387, 403]));
+    await screen.findByText("Nenhum Pokémon da origem está faltando no destino.");
+
+    view.unmount();
+    await closeDB();
+    resetCollectionStore();
+    await store().hydrate();
+    expect(store().owned["pokemon-home"]).toEqual(new Set());
+    expect(store().caught["pokemon-home"]).toEqual(new Set([403, 405]));
+    expect(store().caught["brilliant-diamond"]).toEqual(new Set([387, 403, 405]));
     expect(store().owned["brilliant-diamond"]).toEqual(new Set([387, 405, 403]));
+  });
+
+  it("registers the Pokémon already owned in the selected Pokédex in one action", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const user = userEvent.setup();
+    const store = useCollectionStore.getState;
+    await store().importCollections(
+      {
+        "brilliant-diamond": {
+          caught: [387],
+          owned: [1, 77, 387, 403],
+          forms: { 77: [77] },
+          updatedAt: "",
+        },
+        "pokemon-home": { caught: [405], updatedAt: "" },
+      },
+      "merge",
+    );
+    const { entries, dexes, hasOutsideDex, exclusives } = getCatalog(
+      "brilliant-diamond-shining-pearl",
+    );
+    const view = render(
+      <CatalogProvider
+        game="brilliant-diamond"
+        entries={entries.filter(({ id }) => [1, 77, 387, 403, 405].includes(id))}
+        dexes={dexes}
+        hasOutsideDex={hasOutsideDex}
+        exclusives={exclusives}
+        coverage={null}
+      >
+        <PokedexView />
+      </CatalogProvider>,
+    );
+    expect(screen.getByText(/Você tem 2 Pokémon na Living Dex/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Registrar da Living Dex" }));
+    await screen.findByRole("button", {
+      name: "Remover Shinx do registro da Pokédex",
+      pressed: true,
+    });
+    expect(screen.queryByRole("button", { name: "Registrar da Living Dex" })).toBeNull();
+
+    view.unmount();
+    await closeDB();
+    resetCollectionStore();
+    await store().hydrate();
+    expect(store().caught["brilliant-diamond"]).toEqual(new Set([77, 387, 403]));
+    expect(store().owned["brilliant-diamond"]).toEqual(new Set([1, 77, 387, 403]));
+    expect(store().forms["brilliant-diamond"]).toEqual({ 77: [77] });
+    expect(store().owned["pokemon-home"]).toEqual(new Set([405]));
   });
 });

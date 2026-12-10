@@ -18,6 +18,8 @@ import type { ComparisonMatch } from "../comparison";
 import { hasTransferDuplicate } from "../forms";
 import { collectionEntryKey, CollectionSpeciesList } from "./collection-species-list";
 
+const noDuplicates: ReadonlySet<number> = new Set();
+
 export function ComparisonTransfer({
   source,
   destination,
@@ -32,34 +34,30 @@ export function ComparisonTransfer({
   const [viaHome, setViaHome] = useState(false);
   const transfer = useCollectionStore((state) => state.transferOwned);
   const setOwned = useCollectionStore((state) => state.setOwned);
-  const owned = useCollectionStore((state) => state.owned);
-  const forms = useCollectionStore((state) => state.forms);
+  const homeOwned = useCollectionStore((state) => state.owned[POKEMON_HOME_ID]);
+  const homeForms = useCollectionStore((state) => state.forms[POKEMON_HOME_ID]);
   const canUseHome = canTransferViaHome(source, destination);
   const transferDestination = viaHome ? POKEMON_HOME_ID : destination;
-  const duplicates = findDuplicates(transferDestination);
+  const homeDuplicates = new Set(
+    candidates
+      .filter(({ id, form }) =>
+        hasTransferDuplicate(homeOwned?.has(id) ?? false, homeForms?.[id], form?.id),
+      )
+      .map(collectionEntryKey),
+  );
+  const alreadyInHome = transferDestination === POKEMON_HOME_ID ? homeDuplicates : noDuplicates;
   const selectable = candidates.filter(
-    (entry) => entry.available && entry.compatible && !duplicates.has(collectionEntryKey(entry)),
+    (entry) => entry.available && entry.compatible && !alreadyInHome.has(collectionEntryKey(entry)),
   );
   const selected = selectable.filter((entry) => selection.has(collectionEntryKey(entry)));
   const selectedIds = new Set(selected.map(collectionEntryKey));
   const matches = new Map(candidates.map((entry) => [collectionEntryKey(entry), entry]));
 
-  function findDuplicates(target: CollectionId) {
-    const targetOwned = owned[target];
-    const targetForms = forms[target];
-    return new Set(
-      candidates
-        .filter(({ id, form }) =>
-          hasTransferDuplicate(targetOwned?.has(id) ?? false, targetForms?.[id], form?.id),
-        )
-        .map(collectionEntryKey),
-    );
-  }
-
   function changeTransferRoute(throughHome: boolean) {
-    const nextDuplicates = findDuplicates(throughHome ? POKEMON_HOME_ID : destination);
     setViaHome(throughHome);
-    setSelection((current) => new Set([...current].filter((id) => !nextDuplicates.has(id))));
+    if (throughHome) {
+      setSelection((current) => new Set([...current].filter((id) => !homeDuplicates.has(id))));
+    }
   }
 
   function toggle(id: number) {
@@ -158,13 +156,7 @@ export function ComparisonTransfer({
         selection={{
           ids: selectedIds,
           matches,
-          duplicates: {
-            ids: duplicates,
-            label:
-              transferDestination === POKEMON_HOME_ID
-                ? "Já está no Pokémon HOME"
-                : "Já está na Living Dex do destino",
-          },
+          alreadyInHome,
           onToggle: toggle,
           onToggleAvailable: toggleAvailable,
           disabled: busy,

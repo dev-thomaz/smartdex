@@ -2,6 +2,7 @@
 
 import { Info, SearchX } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -51,10 +52,12 @@ export function PokedexView() {
   const caught = useCaughtSet(game);
   const owned = useOwnedSet(game);
   const [mode, setMode] = useState<CollectionMode>("pokedex");
+  const [registeringOwned, setRegisteringOwned] = useState(false);
   const marks = mode === "living" ? owned : caught;
   const marksLabel = mode === "living" ? "Tenho agora" : "Registrados";
   const collectionStatus = useCollectionStore((s) => s.status);
   const toggle = useCollectionStore((s) => s.toggle);
+  const registerOwned = useCollectionStore((s) => s.registerOwned);
 
   const view: View = useMemo(() => {
     const fallback = defaultViewFor(game);
@@ -79,6 +82,27 @@ export function PokedexView() {
         : null,
     [entries, marks, view.dex, collectionStatus],
   );
+  const ownedWithoutRegistration = useMemo(
+    () =>
+      entries
+        .filter((entry) => owned.has(entry.id) && !caught.has(entry.id) && inDex(entry, view.dex))
+        .map(({ id }) => id),
+    [entries, owned, caught, view.dex],
+  );
+
+  async function registerFromLivingDex() {
+    setRegisteringOwned(true);
+    try {
+      const count = await registerOwned(game, ownedWithoutRegistration);
+      if (count > 0) {
+        toast.success(`${count} Pokémon ${count === 1 ? "registrado" : "registrados"} na Pokédex.`);
+      }
+    } catch {
+      toast.error("Não foi possível registrar os Pokémon da Living Dex.");
+    } finally {
+      setRegisteringOwned(false);
+    }
+  }
 
   // Incremental rendering: show PAGE_SIZE cards, add more near the end.
   const filterKey = `${game}|${view.dex}|${mode}|${view.status}|${view.version}|${view.types.join(",")}|${view.sort}|${deferredQuery}`;
@@ -166,6 +190,22 @@ export function PokedexView() {
           <p className="text-sm text-muted-foreground">
             Marque Tenho agora para os Pokémon que estão na sua equipe ou nas suas caixas.
           </p>
+        )}
+        {mode === "pokedex" && ownedWithoutRegistration.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3">
+            <p className="text-sm text-muted-foreground">
+              Você tem {ownedWithoutRegistration.length} Pokémon na Living Dex sem registro nesta
+              Pokédex.
+            </p>
+            <Button
+              variant="outline"
+              className="min-h-11"
+              disabled={registeringOwned}
+              onClick={() => void registerFromLivingDex()}
+            >
+              {registeringOwned ? "Registrando…" : "Registrar da Living Dex"}
+            </Button>
+          </div>
         )}
         <StatusChips
           value={view.status}

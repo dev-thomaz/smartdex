@@ -4,7 +4,7 @@ import { create } from "zustand";
 
 import type { BackupCollection } from "@/features/collection/backup";
 import { hasTransferDuplicate, mergeOwnedForms } from "@/features/collection/forms";
-import { isCollectionId, type CollectionId } from "@/features/games/config";
+import { isCollectionId, POKEMON_HOME_ID, type CollectionId } from "@/features/games/config";
 import { readAllCollections, updateCollections, type StoredCollection } from "@/lib/storage/db";
 import type { OwnedForms, OwnedPokemon } from "@/types/domain";
 
@@ -33,6 +33,7 @@ interface CollectionState {
   toggle: (game: CollectionId, speciesId: number) => Promise<void>;
   toggleOwned: (game: CollectionId, speciesId: number, formId?: number) => Promise<void>;
   setOwned: (game: CollectionId, pokemon: OwnedPokemon, present: boolean) => Promise<void>;
+  registerOwned: (game: CollectionId, speciesIds: readonly number[]) => Promise<number>;
   transferOwned: (
     source: CollectionId,
     destination: CollectionId,
@@ -239,9 +240,27 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
       );
     },
 
+    async registerOwned(game, speciesIds) {
+      if (speciesIds.length === 0) return 0;
+      let added = 0;
+      await mutate([game], ([record]) => {
+        const owned = new Set(record.owned);
+        const registered = new Set(record.caught);
+        const previousCount = registered.size;
+        for (const id of speciesIds) {
+          if (owned.has(id)) registered.add(id);
+        }
+        added = registered.size - previousCount;
+        record.caught = [...registered];
+        return [record];
+      });
+      return added;
+    },
+
     async transferOwned(source, destination, pokemon) {
       if (source === destination || pokemon.length === 0) return;
       await mutate([source, destination], ([from, to]) => {
+        const registeredAtDestination = new Set(to.caught);
         for (const item of pokemon) {
           const sourceForms = from.forms[item.speciesId];
           const destinationForms = to.forms[item.speciesId];
@@ -250,6 +269,7 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
             : from.owned.includes(item.speciesId);
           if (!hasSource) throw new TransferConflict(item, "source-unavailable");
           if (
+            (destination === POKEMON_HOME_ID || registeredAtDestination.has(item.speciesId)) &&
             hasTransferDuplicate(to.owned.includes(item.speciesId), destinationForms, item.formId)
           ) {
             throw new TransferConflict(item, "destination-duplicate");
