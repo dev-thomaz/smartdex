@@ -1,15 +1,15 @@
 import { ArrowLeftRight } from "lucide-react";
 import Link from "next/link";
 
-import { GAMES, type GameId } from "@/features/games/config";
+import { GAMES, getCollectionLabel, type CollectionId, type GameId } from "@/features/games/config";
 import { cn } from "@/lib/utils";
 
-export function GameDot({ game, className }: { game: GameId; className?: string }) {
+export function GameDot({ game, className }: { game: CollectionId; className?: string }) {
   return (
     <span
       aria-hidden="true"
       className={cn("inline-block size-2.5 shrink-0 rounded-full", className)}
-      style={{ background: GAMES[game].accent }}
+      style={{ background: getCollectionLabel(game).accent }}
     />
   );
 }

@@ -7,6 +7,7 @@
  *   src/data/generated/type-chart.json
  *   src/data/generated/<version-group>/catalog.json
  *   src/data/generated/<version-group>/moves.json
+ *   src/data/generated/collections.json (also with --collections)
  *
  * Why: listing a whole Pokédex from REST would need hundreds of requests on
  * first render. Instead this script performs a handful of bulk requests
@@ -16,9 +17,11 @@
 
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { z } from "zod";
 
 import {
   GAMES,
+  GO_RELEASE_EXCEPTIONS,
   VERSION_GROUPS,
   type GameConfig,
   type VersionGroupConfig,
@@ -36,6 +39,7 @@ import {
   isTypeName,
   type Availability,
   type CatalogEntry,
+  type CollectionCatalog,
   type GameCatalog,
   type MoveCategory,
   type MoveIndex,
@@ -52,6 +56,7 @@ import {
 
 const GRAPHQL = "https://graphql.pokeapi.co/v1beta2";
 const REST = "https://pokeapi.co/api/v2";
+const GO_GAME_MASTER = "https://pvpoke.com/data/gamemaster.json";
 const OUT_DIR = path.join(process.cwd(), "src/data/generated");
 const SCHEMA_VERSION = 1;
 const ENGLISH = 9;
@@ -599,7 +604,92 @@ async function writeJson(file: string, data: unknown) {
   console.log(`wrote ${path.relative(process.cwd(), file)}`);
 }
 
+async function generateCollectionCatalog() {
+  const [dex, assetData, goData] = await Promise.all([
+    fetchDex("national"),
+    gql<unknown>(`query {
+      pokemon(where: {is_default: {_eq: true}}) {
+        id pokemon_species_id
+        pokemonspecy { name pokemonspeciesnames(where: {language_id: {_eq: ${ENGLISH}}}) { name } }
+      }
+    }`),
+    request<unknown>(GO_GAME_MASTER),
+  ]);
+  const id = z.number().int().positive();
+  const { pokemon_entries: national } = z
+    .object({
+      pokemon_entries: z
+        .array(
+          z.object({
+            entry_number: id,
+            pokemon_species: z.object({ url: z.url() }),
+          }),
+        )
+        .nonempty(),
+    })
+    .parse(dex);
+  const { pokemon } = z
+    .object({
+      pokemon: z.array(
+        z.object({
+          id,
+          pokemon_species_id: id,
+          pokemonspecy: z.object({
+            name: z.string().min(1),
+            pokemonspeciesnames: z.array(z.object({ name: z.string().min(1) })),
+          }),
+        }),
+      ),
+    })
+    .parse(assetData);
+  const go = z
+    .object({
+      timestamp: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
+      pokemon: z.array(z.object({ dex: id, released: z.boolean() })).nonempty(),
+    })
+    .parse(goData);
+
+  const assets = new Map(pokemon.map((p) => [p.pokemon_species_id, p]));
+  const species = national
+    .map(({ entry_number, pokemon_species }) => {
+      const speciesId = idFromUrl(pokemon_species.url);
+      const asset = assets.get(speciesId);
+      if (!asset || speciesId !== entry_number)
+        throw new Error(`Invalid National Dex entry ${entry_number}`);
+      return {
+        id: speciesId,
+        slug: asset.pokemonspecy.name,
+        name: asset.pokemonspecy.pokemonspeciesnames[0]?.name ?? asset.pokemonspecy.name,
+        artId: asset.id,
+      };
+    })
+    .sort((a, b) => a.id - b.id);
+
+  const nationalIds = new Set(species.map((entry) => entry.id));
+  const goIds = new Set<number>(GO_RELEASE_EXCEPTIONS);
+  for (const entry of go.pokemon) if (entry.released) goIds.add(entry.dex);
+  if (
+    nationalIds.size !== species.length ||
+    [...goIds].some((speciesId) => !nationalIds.has(speciesId))
+  ) {
+    throw new Error("Collection species do not match the National Pokédex");
+  }
+  const catalog: CollectionCatalog = {
+    species,
+    goReleased: {
+      asOf: go.timestamp.slice(0, 10),
+      speciesIds: [...goIds].sort((a, b) => a - b),
+    },
+  };
+  await writeJson(path.join(OUT_DIR, "collections.json"), catalog);
+}
+
 async function main() {
+  if (process.argv.includes("--collections")) {
+    await generateCollectionCatalog();
+    return;
+  }
+
   const reference = await loadReference();
   const groups = Object.values(VERSION_GROUPS) as VersionGroupConfig[];
   const generations = [...new Set(groups.map((g) => g.generation))].sort((a, b) => a - b);
@@ -672,6 +762,7 @@ async function main() {
   await writeJson(path.join(OUT_DIR, "library.json"), library);
   await writeFile(path.join(OUT_DIR, "catalogs.ts"), catalogRegistrySource(groups), "utf8");
   console.log("wrote src/data/generated/catalogs.ts");
+  await generateCollectionCatalog();
 }
 
 /** Static import registry so the server bundle includes exactly the generated catalogs. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Search, SearchX, X } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Search, SearchX, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useDeferredValue, useMemo, useState } from "react";
 
@@ -8,7 +8,15 @@ import { GameDot } from "@/components/layout/game-switcher";
 import { Logo } from "@/components/layout/logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { GAMES, GENERATIONS, type GameId } from "@/features/games/config";
+import {
+  GAMES,
+  GENERATIONS,
+  getCollectionHref,
+  getCollectionLabel,
+  isGameId,
+  TRACKER_IDS,
+  type GameId,
+} from "@/features/games/config";
 import { cn } from "@/lib/utils";
 import { useCollectionStore } from "@/stores/collection-store";
 import { usePreferencesStore } from "@/stores/preferences-store";
@@ -25,6 +33,7 @@ export function GameLibrary({ cards }: { cards: LibraryCardData[] }) {
   const [generation, setGeneration] = useState<number | null>(null);
   const deferredQuery = useDeferredValue(query);
   const caughtByGame = useCollectionStore((s) => s.caught);
+  const updatedAt = useCollectionStore((s) => s.updatedAt);
   const status = useCollectionStore((s) => s.status);
   const lastGame = usePreferencesStore((s) => s.lastGame);
   const setLastGame = usePreferencesStore((s) => s.setLastGame);
@@ -41,6 +50,12 @@ export function GameLibrary({ cards }: { cards: LibraryCardData[] }) {
   );
   const onOpen = useCallback((game: GameId) => setLastGame(game), [setLastGame]);
   const resultCount = groups.reduce((n, g) => n + g.games.length, 0);
+  const startedGames = [...cards.map((card) => card.id), ...TRACKER_IDS]
+    .flatMap((id) => {
+      const caught = caughtByGame[id]?.size ?? 0;
+      return caught > 0 ? [{ id, caught }] : [];
+    })
+    .sort((a, b) => (updatedAt[b.id] ?? "").localeCompare(updatedAt[a.id] ?? ""));
 
   return (
     <div className="min-h-dvh">
@@ -77,6 +92,55 @@ export function GameLibrary({ cards }: { cards: LibraryCardData[] }) {
             quiser.
           </p>
         </div>
+
+        {startedGames.length > 0 && (
+          <section aria-labelledby="started-games" className="flex flex-col gap-3">
+            <h2 id="started-games" className="text-xl font-bold">
+              Jogos com progresso
+            </h2>
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {startedGames.map(({ id, caught }) => (
+                <li key={id}>
+                  <Link
+                    href={getCollectionHref(id)}
+                    onClick={isGameId(id) ? () => onOpen(id) : undefined}
+                    className="flex h-full min-h-14 items-center gap-3 rounded-xl border bg-card px-4 py-2.5 transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring"
+                  >
+                    <GameDot game={id} />
+                    <span className="flex flex-1 flex-col">
+                      <span className="text-sm font-semibold">{getCollectionLabel(id).name}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {caught === 1
+                          ? "1 Pokémon obtido"
+                          : `${caught.toLocaleString("pt-BR")} Pokémon obtidos`}
+                      </span>
+                    </span>
+                    <ArrowRight
+                      className="size-4 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <nav aria-label="Coleções e comparativo" className="flex flex-wrap gap-2">
+          {TRACKER_IDS.map((id) => (
+            <Button key={id} asChild variant="outline" className="min-h-11 gap-2 rounded-xl px-3">
+              <Link href={getCollectionHref(id)}>
+                <GameDot game={id} />
+                {getCollectionLabel(id).name}
+              </Link>
+            </Button>
+          ))}
+          <Button asChild variant="outline" className="min-h-11 gap-2 rounded-xl px-3">
+            <Link href="/comparar">
+              <ArrowLeftRight aria-hidden="true" /> Comparar coleções
+            </Link>
+          </Button>
+        </nav>
 
         <div className="flex flex-col gap-3">
           <div className="relative max-w-xl">

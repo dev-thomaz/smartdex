@@ -25,12 +25,21 @@ describe("createBackup", () => {
 describe("parseBackup", () => {
   it("round-trips an exported backup", () => {
     const text = JSON.stringify(
-      createBackup({ collections: { shield: { caught: [1, 2], updatedAt: "x" } }, now }),
+      createBackup({
+        collections: {
+          shield: { caught: [1, 2], updatedAt: "x" },
+          "pokemon-home": { caught: [1025, 1], updatedAt: "x" },
+          "pokemon-go": { caught: [132], updatedAt: "x" },
+        },
+        now,
+      }),
     );
     const result = parseBackup(text);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.backup.collections.shield?.caught).toEqual([1, 2]);
+      expect(result.backup.collections["pokemon-home"]?.caught).toEqual([1, 1025]);
+      expect(result.backup.collections["pokemon-go"]?.caught).toEqual([132]);
       expect(result.backup.ignoredGames).toEqual([]);
     }
   });

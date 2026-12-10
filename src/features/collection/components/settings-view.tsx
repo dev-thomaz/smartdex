@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { useThemePreference } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { GAMES } from "@/features/games/config";
+import { COLLECTION_IDS, getCollectionLabel } from "@/features/games/config";
 import { cn } from "@/lib/utils";
 import { useCollectionStore } from "@/stores/collection-store";
 import { usePreferencesStore, type ThemePreference } from "@/stores/preferences-store";
@@ -90,7 +90,7 @@ export function SettingsView() {
     }
   }
 
-  const pendingGames = pending ? Object.entries(pending.collections) : [];
+  const pendingGames = COLLECTION_IDS.filter((id) => pending?.collections[id] !== undefined);
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
@@ -126,8 +126,8 @@ export function SettingsView() {
       <Card id="backup" title="Backup do progresso">
         <p className="text-muted-foreground">
           Seu progresso fica salvo apenas neste navegador. Exporte um arquivo para guardar uma cópia
-          ou levar para outro aparelho. Este controle é do SmartDex e não tem relação com a coleção
-          do Pokémon HOME.
+          ou levar para outro aparelho. O backup inclui os registros do SmartDex para os jogos,
+          Pokémon HOME e Pokémon GO.
         </p>
         <div className="flex flex-col gap-3 sm:flex-row">
           <Button className="h-12 gap-2 rounded-xl px-5" onClick={() => void exportBackup()}>
@@ -173,9 +173,10 @@ export function SettingsView() {
                 </p>
                 <ul className="mt-1 text-sm text-muted-foreground">
                   {pendingGames.length === 0 && <li>Nenhum progresso no arquivo.</li>}
-                  {pendingGames.map(([game, c]) => (
+                  {pendingGames.map((game) => (
                     <li key={game}>
-                      {GAMES[game as keyof typeof GAMES].name}: {c?.caught.length ?? 0} capturados
+                      {getCollectionLabel(game).name} · {pending.collections[game]?.caught.length}{" "}
+                      obtidos
                     </li>
                   ))}
                   {pending.ignoredGames.length > 0 && (

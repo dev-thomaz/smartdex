@@ -1,4 +1,11 @@
-import { ChartPie, Gamepad2, LayoutGrid, Settings, type LucideIcon } from "lucide-react";
+import {
+  ArrowLeftRight,
+  ChartPie,
+  Gamepad2,
+  LayoutGrid,
+  Settings,
+  type LucideIcon,
+} from "lucide-react";
 
 import type { GameId } from "@/features/games/config";
 
@@ -28,6 +35,12 @@ export const NAV_ITEMS: NavItem[] = [
     icon: ChartPie,
     href: (game) => `/${game}/progresso`,
     isActive: (pathname, game) => pathname.startsWith(`/${game}/progresso`),
+  },
+  {
+    label: "Comparar",
+    icon: ArrowLeftRight,
+    href: (game) => `/comparar?destino=${game}`,
+    isActive: (pathname) => pathname === "/comparar",
   },
   {
     label: "Ajustes",

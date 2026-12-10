@@ -9,8 +9,8 @@ import { readPreference, writePreference } from "@/lib/storage/db";
 
 export const PREFERENCES_KEY = "app";
 export const PREFERENCES_SCHEMA_VERSION = 1;
-/** Mirrors the last game synchronously so `/` can redirect without waiting for IndexedDB. */
-export const LAST_GAME_STORAGE_KEY = "smartdex:last-game";
+/** Fallback for the last game when IndexedDB is unavailable. */
+const LAST_GAME_STORAGE_KEY = "smartdex:last-game";
 
 export const themeSchema = z.enum(["light", "dark", "system"]);
 export type ThemePreference = z.infer<typeof themeSchema>;
@@ -106,7 +106,7 @@ export const usePreferencesStore = create<PreferencesState>()((set, get) => ({
       } catch (error) {
         console.error("Failed to read preferences", error);
       } finally {
-        set({ hydrated: true });
+        set((state) => ({ hydrated: true, lastGame: state.lastGame ?? readLastGameSync() }));
       }
     })();
     return hydration;
@@ -151,7 +151,7 @@ export const usePreferencesStore = create<PreferencesState>()((set, get) => ({
   },
 }));
 
-export function readLastGameSync(): GameId | null {
+function readLastGameSync(): GameId | null {
   try {
     const value = localStorage.getItem(LAST_GAME_STORAGE_KEY);
     return isGameId(value) ? value : null;

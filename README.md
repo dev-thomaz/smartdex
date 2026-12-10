@@ -6,13 +6,13 @@ progresso de capturas.
 
 Suporta os **41 jogos da linha principal**, de Red/Green (Japão, 1996) a Legends: Z-A (2025),
 organizados por geração, cada um com sua(s) Pokédex (regional, DLC, áreas e Nacional da época) e seu
-próprio progresso. Spin-offs (Colosseum, XD, GO, Mystery Dungeon, Unite, Champions) ficam de fora.
+próprio progresso. A biblioteca também oferece coleções manuais para Pokémon HOME e Pokémon GO.
 
 ## Funcionalidades
 
-- **Biblioteca de jogos** (`/jogos`): cards por geração com ilustração, progresso
-  `obtidos / total` da Pokédex padrão, porcentagem, busca por nome e filtro por geração. A primeira
-  visita abre a biblioteca; depois o SmartDex reabre o último jogo.
+- **Biblioteca de jogos** (`/` e `/jogos`): os jogos com Pokémon obtidos ficam em destaque, na ordem
+  da atualização mais recente da coleção. A lista completa tem cards por geração com ilustração,
+  progresso `obtidos / total` da Pokédex padrão, porcentagem, busca por nome e filtro por geração.
 - **Pokédex por jogo**: todas as Pokédex do jogo (ex.: Kanto e Nacional em FireRed; Galar, Isle of
   Armor e Crown Tundra em Sword) e, quando existirem, os compatíveis fora delas.
 - **Busca instantânea** por nome ou número (regional ou nacional) e **busca global** com atalho para
@@ -23,6 +23,11 @@ próprio progresso. Spin-offs (Colosseum, XD, GO, Mystery Dungeon, Unite, Champi
   o Friend Safari). Cards e páginas mostram "Exclusivo de X" ou "Só em Y". Indisponível quando a
   PokéAPI não tem encontros do jogo (Scarlet/Violet, BDSP, ORAS).
 - **Captura em um toque** direto no card, com progresso por Pokédex e por jogo.
+- **Pokémon HOME e Pokémon GO**: listas por espécie com busca, filtros de obtidos e faltantes,
+  progresso e backup no SmartDex. O HOME usa a Pokédex Nacional da PokéAPI e o GO usa os lançamentos
+  registrados pelo PvPoke, complementados com lançamentos confirmados pela equipe do jogo.
+- **Comparar coleções** (`/comparar`): selecione um destino e uma origem com progresso para ver as
+  espécies compatíveis que você possui na origem e ainda precisa no destino.
 - **Página do Pokémon**: arte oficial, tipos, altura, peso, habilidades, texto da Pokédex do jogo,
   formas regionais, atributos base, golpes (nível, TM, TR, Egg Moves, tutor), cadeia evolutiva com
   condições em português, fraquezas/resistências/imunidades e locais de encontro (incluindo Max
@@ -53,7 +58,9 @@ pnpm dev       # http://localhost:3000
 | `pnpm test`          | Testes (Vitest)                                                   |
 | `pnpm check`         | typecheck + lint + testes                                         |
 | `pnpm format`        | Prettier                                                          |
-| `pnpm data:generate` | Regenera os catálogos em `src/data/generated` a partir da PokéAPI |
+| `pnpm data:generate` | Regenera os catálogos em `src/data/generated`                   |
+
+Use `pnpm data:generate --collections` para atualizar apenas as listas de HOME e GO.
 
 ## Stack
 

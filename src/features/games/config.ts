@@ -676,8 +676,51 @@ export const GAMES = Object.fromEntries(GAME_LIST.map((g) => [g.id, g])) as Reco
 export const GAME_IDS = GAME_LIST.map((g) => g.id) as GameId[];
 export const DEFAULT_GAME: GameId = "sword";
 
+export const COLLECTION_TRACKERS = {
+  "pokemon-home": {
+    name: "Pokémon HOME",
+    accent: "oklch(0.60 0.14 158)",
+    dex: "national",
+  },
+  "pokemon-go": {
+    name: "Pokémon GO",
+    accent: "oklch(0.59 0.15 247)",
+    dex: "go-released",
+  },
+} as const;
+
+export type TrackerId = keyof typeof COLLECTION_TRACKERS;
+export type CollectionId = GameId | TrackerId;
+export const TRACKER_IDS = Object.keys(COLLECTION_TRACKERS) as TrackerId[];
+export const COLLECTION_IDS: readonly CollectionId[] = [...GAME_IDS, ...TRACKER_IDS];
+
+// Obtainable in GO but excluded by PvPoke's PvP-oriented release flags.
+export const GO_RELEASE_EXCEPTIONS = [
+  132, // Ditto: https://pokemongo.com/news/ditto
+  292, // Shedinja: https://pokemongo.com/news/oct2020-events
+  665, // Spewpa: https://pokemongo.com/news/vivillon-launch-postcard-feature
+  789, // Cosmog: https://pokemongo.com/news/evolving-stars-2022
+  790, // Cosmoem: https://pokemongo.com/news/evolving-stars-2022
+] as const;
+
 export function isGameId(value: unknown): value is GameId {
   return typeof value === "string" && Object.hasOwn(GAMES, value);
+}
+
+export function isTrackerId(value: unknown): value is TrackerId {
+  return typeof value === "string" && Object.hasOwn(COLLECTION_TRACKERS, value);
+}
+
+export function isCollectionId(value: unknown): value is CollectionId {
+  return isGameId(value) || isTrackerId(value);
+}
+
+export function getCollectionLabel(id: CollectionId) {
+  return isTrackerId(id) ? COLLECTION_TRACKERS[id] : GAMES[id];
+}
+
+export function getCollectionHref(id: CollectionId): string {
+  return isTrackerId(id) ? `/colecoes/${id}` : `/${id}`;
 }
 
 export function getGame(id: GameId): GameConfig {

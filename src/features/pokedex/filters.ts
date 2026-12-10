@@ -57,9 +57,12 @@ export function normalizeSearch(value: string): string {
 }
 
 /** Number shown on the card: regional number in a dex view, national otherwise. */
-export function displayNumber(entry: FilterableEntry, dex: string): number {
+type SearchableEntry = Pick<FilterableEntry, "id" | "name" | "slug"> &
+  Partial<Pick<FilterableEntry, "dex">>;
+
+export function displayNumber(entry: Pick<SearchableEntry, "id" | "dex">, dex: string): number {
   if (dex === ALL_DEX) return entry.id;
-  return entry.dex[dex] ?? entry.id;
+  return entry.dex?.[dex] ?? entry.id;
 }
 
 export function formatNumber(value: number): string {
@@ -70,7 +73,7 @@ export function inDex(entry: FilterableEntry, dex: string): boolean {
   return dex === ALL_DEX || entry.dex[dex] !== undefined;
 }
 
-export function matchesQuery(entry: FilterableEntry, dex: string, rawQuery: string): boolean {
+export function matchesQuery(entry: SearchableEntry, dex: string, rawQuery: string): boolean {
   const trimmed = rawQuery.trim();
   if (!trimmed) return true;
   const numeric = trimmed.replace(/^#/, "");
@@ -88,7 +91,7 @@ export function matchesTypes(entry: FilterableEntry, types: readonly TypeName[])
 }
 
 export function matchesStatus(
-  entry: FilterableEntry,
+  entry: Pick<FilterableEntry, "id">,
   status: StatusFilter,
   caught: ReadonlySet<number>,
 ): boolean {

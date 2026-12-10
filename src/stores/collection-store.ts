@@ -3,7 +3,7 @@
 import { create } from "zustand";
 
 import type { BackupCollection } from "@/features/collection/backup";
-import { isGameId, type GameId } from "@/features/games/config";
+import { isCollectionId, type CollectionId } from "@/features/games/config";
 import { readAllCollections, writeCollection, writeCollections } from "@/lib/storage/db";
 
 export type HydrationStatus = "idle" | "loading" | "ready" | "error";
@@ -16,16 +16,16 @@ interface CollectionState {
   status: HydrationStatus;
   /** Last persistence error, shown to the user. */
   error: string | null;
-  caught: Partial<Record<GameId, ReadonlySet<number>>>;
-  updatedAt: Partial<Record<GameId, string>>;
+  caught: Partial<Record<CollectionId, ReadonlySet<number>>>;
+  updatedAt: Partial<Record<CollectionId, string>>;
   hydrate: () => Promise<void>;
-  setCaught: (game: GameId, speciesId: number, caught: boolean) => Promise<void>;
-  toggle: (game: GameId, speciesId: number) => Promise<void>;
+  setCaught: (game: CollectionId, speciesId: number, caught: boolean) => Promise<void>;
+  toggle: (game: CollectionId, speciesId: number) => Promise<void>;
   importCollections: (
-    collections: Partial<Record<GameId, BackupCollection>>,
+    collections: Partial<Record<CollectionId, BackupCollection>>,
     mode: "merge" | "replace",
   ) => Promise<void>;
-  snapshot: () => Partial<Record<GameId, BackupCollection>>;
+  snapshot: () => Partial<Record<CollectionId, BackupCollection>>;
   clearError: () => void;
 }
 
@@ -48,7 +48,7 @@ export const useCollectionStore = create<CollectionState>()((set, get) => ({
         const caught: CollectionState["caught"] = {};
         const updatedAt: CollectionState["updatedAt"] = {};
         for (const item of stored) {
-          if (!isGameId(item.gameId)) continue;
+          if (!isCollectionId(item.gameId)) continue;
           caught[item.gameId] = new Set(item.caught);
           updatedAt[item.gameId] = item.updatedAt;
         }
@@ -95,9 +95,9 @@ export const useCollectionStore = create<CollectionState>()((set, get) => ({
     const now = new Date().toISOString();
     const nextCaught = { ...get().caught };
     const nextUpdated = { ...get().updatedAt };
-    const toWrite: { gameId: GameId; caught: number[]; updatedAt: string }[] = [];
+    const toWrite: { gameId: CollectionId; caught: number[]; updatedAt: string }[] = [];
     for (const [gameId, incoming] of Object.entries(collections)) {
-      if (!isGameId(gameId) || !incoming) continue;
+      if (!isCollectionId(gameId) || !incoming) continue;
       const base = mode === "merge" ? (nextCaught[gameId] ?? EMPTY) : EMPTY;
       const merged = new Set([...base, ...incoming.caught]);
       nextCaught[gameId] = merged;
@@ -115,9 +115,9 @@ export const useCollectionStore = create<CollectionState>()((set, get) => ({
 
   snapshot() {
     const { caught, updatedAt } = get();
-    const result: Partial<Record<GameId, BackupCollection>> = {};
+    const result: Partial<Record<CollectionId, BackupCollection>> = {};
     for (const [gameId, set] of Object.entries(caught)) {
-      if (!isGameId(gameId) || !set) continue;
+      if (!isCollectionId(gameId) || !set) continue;
       result[gameId] = {
         caught: [...set],
         updatedAt: updatedAt[gameId] ?? new Date().toISOString(),
@@ -131,11 +131,11 @@ export const useCollectionStore = create<CollectionState>()((set, get) => ({
   },
 }));
 
-export function useCaughtSet(game: GameId): ReadonlySet<number> {
+export function useCaughtSet(game: CollectionId): ReadonlySet<number> {
   return useCollectionStore((state) => state.caught[game] ?? EMPTY);
 }
 
-export function useIsCaught(game: GameId, speciesId: number): boolean {
+export function useIsCaught(game: CollectionId, speciesId: number): boolean {
   return useCollectionStore((state) => (state.caught[game] ?? EMPTY).has(speciesId));
 }
 

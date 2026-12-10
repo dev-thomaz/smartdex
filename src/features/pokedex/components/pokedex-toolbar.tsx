@@ -14,7 +14,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import type { GameId, GamePokedex } from "@/features/games/config";
+import type { CollectionId, GamePokedex } from "@/features/games/config";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TYPE_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -41,7 +41,7 @@ export function SearchField({
   value,
   onChange,
 }: {
-  game: GameId;
+  game: CollectionId;
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -169,9 +169,11 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
 export function StatusChips({
   value,
   onChange,
+  caughtLabel = "Capturados",
 }: {
   value: StatusFilter;
   onChange: (value: StatusFilter) => void;
+  caughtLabel?: string;
 }) {
   return (
     <div role="radiogroup" aria-label="Estado de captura" className="flex flex-wrap gap-2">
@@ -186,7 +188,7 @@ export function StatusChips({
             onClick={() => onChange(option.value)}
             className={cn(chipBase, active ? chipActive : chipIdle)}
           >
-            {option.label}
+            {option.value === "caught" ? caughtLabel : option.label}
           </button>
         );
       })}

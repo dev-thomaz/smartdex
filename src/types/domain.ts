@@ -266,3 +266,14 @@ export interface PokemonDetail {
   encountersInSiblingGames: string[];
   artworkUrl: string;
 }
+export interface CollectionSpecies {
+  id: number;
+  slug: string;
+  name: string;
+  artId: number;
+}
+
+export interface CollectionCatalog {
+  species: CollectionSpecies[];
+  goReleased: { asOf: string; speciesIds: number[] };
+}

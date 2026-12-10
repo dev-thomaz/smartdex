@@ -1,8 +1,7 @@
 /**
  * JSON backup format for SmartDex collections.
  *
- * This is SmartDex's own capture tracking — it has no relation to the
- * official Pokémon HOME collection.
+ * Includes the personal collections registered in SmartDex.
  *
  * Versioning: `schemaVersion` identifies the file format. When the format
  * changes, add a new schema, bump BACKUP_SCHEMA_VERSION and extend
@@ -11,7 +10,7 @@
 
 import { z } from "zod";
 
-import { isGameId, type GameId } from "@/features/games/config";
+import { isCollectionId, type CollectionId } from "@/features/games/config";
 
 export const BACKUP_APP_ID = "smartdex";
 export const BACKUP_SCHEMA_VERSION = 1;
@@ -45,7 +44,7 @@ export interface BackupCollection {
 }
 
 export interface ParsedBackup {
-  collections: Partial<Record<GameId, BackupCollection>>;
+  collections: Partial<Record<CollectionId, BackupCollection>>;
   preferences: BackupV1["preferences"];
   exportedAt: string;
   /** Game ids present in the file but unknown to this version of the app. */
@@ -55,7 +54,7 @@ export interface ParsedBackup {
 export type ParseResult = { ok: true; backup: ParsedBackup } | { ok: false; error: string };
 
 export function createBackup(input: {
-  collections: Partial<Record<GameId, BackupCollection>>;
+  collections: Partial<Record<CollectionId, BackupCollection>>;
   preferences?: BackupV1["preferences"];
   now?: Date;
 }): Backup {
@@ -116,7 +115,7 @@ export function parseBackup(text: string): ParseResult {
   const collections: ParsedBackup["collections"] = {};
   const ignoredGames: string[] = [];
   for (const [gameId, collection] of Object.entries(result.data.collections)) {
-    if (!isGameId(gameId)) {
+    if (!isCollectionId(gameId)) {
       ignoredGames.push(gameId);
       continue;
     }
