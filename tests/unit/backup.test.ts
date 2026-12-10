@@ -13,10 +13,10 @@ describe("createBackup", () => {
     });
     expect(backup).toEqual({
       app: "smartdex",
-      schemaVersion: 3,
+      schemaVersion: 4,
       exportedAt: "2026-11-04T12:00:00.000Z",
       collections: {
-        sword: { caught: [810, 813], owned: [], updatedAt: "2026-11-01T00:00:00.000Z" },
+        sword: { caught: [810, 813], owned: [810, 813], updatedAt: "2026-11-01T00:00:00.000Z" },
       },
       preferences: { lastGame: "sword", theme: "dark" },
     });
@@ -48,6 +48,7 @@ describe("parseBackup", () => {
         caught: [89, 1025],
         owned: [89, 1025],
         forms: { 89: [89, 10113] },
+        knownForms: { 89: [89, 10113] },
         updatedAt: "x",
       });
       expect(result.backup.collections["pokemon-go"]?.caught).toEqual([132]);
@@ -55,15 +56,15 @@ describe("parseBackup", () => {
     }
   });
 
-  it("keeps old game registrations separate and restores a HOME inventory from v2", () => {
+  it("starts availability from older game registrations and restores a HOME inventory", () => {
     const result = parseBackup(
       JSON.stringify({
         app: "smartdex",
-        schemaVersion: 2,
+        schemaVersion: 3,
         exportedAt: "2026-12-01",
         collections: {
-          firered: { caught: [1, 2, 3] },
-          "pokemon-home": { caught: [89], forms: { 89: [10113] } },
+          firered: { caught: [1, 2, 3], owned: [3] },
+          "pokemon-home": { caught: [89, 1], owned: [89], forms: { 89: [10113] } },
         },
       }),
     );
@@ -71,8 +72,8 @@ describe("parseBackup", () => {
       ok: true,
       backup: {
         collections: {
-          firered: { caught: [1, 2, 3], owned: [] },
-          "pokemon-home": { caught: [89], owned: [89], forms: { 89: [10113] } },
+          firered: { caught: [1, 2, 3], owned: [1, 2, 3] },
+          "pokemon-home": { caught: [1, 89], owned: [89], knownForms: { 89: [10113] } },
         },
       },
     });

@@ -6,6 +6,7 @@
  *   v1: `collections` (keyPath gameId) and `preferences` (out-of-line keys).
  *   v2: `collections` may also store registered forms by species.
  *   v3: `collections` separate Pokédex registration from current ownership.
+ *   v4: start main-game inventories from existing registrations and remember known forms.
  */
 
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
@@ -13,7 +14,7 @@ import { isTrackerId } from "@/features/games/config";
 import type { OwnedForms } from "@/types/domain";
 
 export const DB_NAME = "smartdex";
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 export interface StoredCollection {
   gameId: string;
@@ -21,6 +22,7 @@ export interface StoredCollection {
   caught: number[];
   owned?: number[];
   forms?: OwnedForms;
+  knownForms?: OwnedForms;
   updatedAt: string;
 }
 
@@ -54,6 +56,15 @@ export function getDB(): Promise<IDBPDatabase<SmartDexDB>> {
         for await (const cursor of transaction.objectStore("collections")) {
           const entry = cursor.value;
           await cursor.update({ ...entry, owned: isTrackerId(entry.gameId) ? entry.caught : [] });
+        }
+      }
+      if (oldVersion > 0 && oldVersion < 4) {
+        for await (const cursor of transaction.objectStore("collections")) {
+          const entry = cursor.value;
+          const owned = isTrackerId(entry.gameId)
+            ? (entry.owned ?? entry.caught)
+            : [...new Set([...entry.caught, ...(entry.owned ?? [])])];
+          await cursor.update({ ...entry, owned, knownForms: entry.forms ?? {} });
         }
       }
     },

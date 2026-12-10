@@ -4,7 +4,7 @@ import { create } from "zustand";
 
 import type { BackupCollection } from "@/features/collection/backup";
 import { mergeOwnedForms } from "@/features/collection/forms";
-import { isCollectionId, isTrackerId, type CollectionId } from "@/features/games/config";
+import { isCollectionId, type CollectionId } from "@/features/games/config";
 import { readAllCollections, updateCollections, type StoredCollection } from "@/lib/storage/db";
 import type { OwnedForms, OwnedPokemon } from "@/types/domain";
 
@@ -17,6 +17,7 @@ interface CollectionRecord extends StoredCollection {
   gameId: CollectionId;
   owned: number[];
   forms: OwnedForms;
+  knownForms: OwnedForms;
 }
 
 interface CollectionState {
@@ -25,11 +26,13 @@ interface CollectionState {
   caught: Partial<Record<CollectionId, ReadonlySet<number>>>;
   owned: Partial<Record<CollectionId, ReadonlySet<number>>>;
   forms: Partial<Record<CollectionId, OwnedForms>>;
+  knownForms: Partial<Record<CollectionId, OwnedForms>>;
   updatedAt: Partial<Record<CollectionId, string>>;
   hydrate: () => Promise<void>;
   setCaught: (game: CollectionId, speciesId: number, caught: boolean) => Promise<void>;
   toggle: (game: CollectionId, speciesId: number) => Promise<void>;
   toggleOwned: (game: CollectionId, speciesId: number, formId?: number) => Promise<void>;
+  setOwned: (game: CollectionId, pokemon: OwnedPokemon, present: boolean) => Promise<void>;
   transferOwned: (
     source: CollectionId,
     destination: CollectionId,
@@ -48,8 +51,9 @@ function readRecord(gameId: CollectionId, stored?: StoredCollection): Collection
   return {
     gameId,
     caught,
-    owned: [...(stored?.owned ?? (isTrackerId(gameId) ? caught : []))],
+    owned: [...(stored?.owned ?? caught)],
     forms: { ...stored?.forms },
+    knownForms: { ...(stored?.knownForms ?? stored?.forms) },
     updatedAt: stored?.updatedAt ?? "",
   };
 }
@@ -74,6 +78,7 @@ function setOwnership(
   const owned = new Set(record.owned);
   const forms = new Set(record.forms[speciesId]);
   if (formId !== undefined) {
+    record.knownForms[speciesId] = [...new Set([...(record.knownForms[speciesId] ?? []), formId])];
     if (present) forms.add(formId);
     else forms.delete(formId);
   } else if (!present) {
@@ -96,14 +101,16 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
       const caught = { ...state.caught };
       const owned = { ...state.owned };
       const forms = { ...state.forms };
+      const knownForms = { ...state.knownForms };
       const updatedAt = { ...state.updatedAt };
       for (const record of records) {
         caught[record.gameId] = new Set(record.caught);
         owned[record.gameId] = new Set(record.owned);
         forms[record.gameId] = record.forms;
+        knownForms[record.gameId] = record.knownForms;
         updatedAt[record.gameId] = record.updatedAt;
       }
-      return { caught, owned, forms, updatedAt };
+      return { caught, owned, forms, knownForms, updatedAt };
     });
   }
 
@@ -146,6 +153,7 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
     caught: {},
     owned: {},
     forms: {},
+    knownForms: {},
     updatedAt: {},
 
     hydrate() {
@@ -175,7 +183,8 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
         [game],
         ([record]) => {
           if (record.caught.includes(speciesId) === caught) return [];
-          setRegistration(record, speciesId, caught);
+          if (caught) setOwnership(record, { speciesId }, true);
+          else setRegistration(record, speciesId, false);
           return [record];
         },
         true,
@@ -186,7 +195,8 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
       await mutate(
         [game],
         ([record]) => {
-          setRegistration(record, speciesId, !record.caught.includes(speciesId));
+          if (record.caught.includes(speciesId)) setRegistration(record, speciesId, false);
+          else setOwnership(record, { speciesId }, true);
           return [record];
         },
         true,
@@ -199,6 +209,17 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
         ([record]) => {
           const pokemon = { speciesId, formId };
           setOwnership(record, pokemon, !hasOwned(record, pokemon));
+          return [record];
+        },
+        true,
+      );
+    },
+
+    async setOwned(game, pokemon, present) {
+      await mutate(
+        [game],
+        ([record]) => {
+          setOwnership(record, pokemon, present);
           return [record];
         },
         true,
@@ -240,15 +261,18 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
           if (!incoming) return [];
           const merge = mode === "merge";
           const caught = new Set([...(merge ? record.caught : []), ...incoming.caught]);
-          const incomingOwned =
-            incoming.owned ?? (isTrackerId(record.gameId) ? incoming.caught : []);
+          const incomingOwned = incoming.owned ?? incoming.caught;
           const owned = new Set([...(merge ? record.owned : []), ...incomingOwned]);
+          const forms = mergeOwnedForms(merge ? record.forms : {}, incoming.forms ?? {}, owned);
+          const species = new Set([...caught, ...owned]);
+          const importedForms = mergeOwnedForms(incoming.knownForms ?? {}, forms, species);
           return [
             {
               ...record,
               caught: [...caught],
               owned: [...owned],
-              forms: mergeOwnedForms(merge ? record.forms : {}, incoming.forms ?? {}, owned),
+              forms,
+              knownForms: mergeOwnedForms(merge ? record.knownForms : {}, importedForms, species),
             },
           ];
         }),
@@ -256,7 +280,7 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
     },
 
     snapshot() {
-      const { caught, owned, forms, updatedAt } = get();
+      const { caught, owned, forms, knownForms, updatedAt } = get();
       const result: Partial<Record<CollectionId, BackupCollection>> = {};
       for (const [gameId, set] of Object.entries(caught)) {
         if (!isCollectionId(gameId) || !set) continue;
@@ -264,6 +288,7 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
           caught: [...set],
           owned: [...(owned[gameId] ?? EMPTY)],
           ...(forms[gameId] && { forms: forms[gameId] }),
+          ...(knownForms[gameId] && { knownForms: knownForms[gameId] }),
           updatedAt: updatedAt[gameId] ?? new Date().toISOString(),
         };
       }
@@ -305,6 +330,7 @@ export function resetCollectionStore(): void {
     caught: {},
     owned: {},
     forms: {},
+    knownForms: {},
     updatedAt: {},
   });
 }

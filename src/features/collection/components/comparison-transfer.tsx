@@ -9,11 +9,8 @@ import { Button } from "@/components/ui/button";
 import { getCollectionLabel, type CollectionId } from "@/features/games/config";
 import { useCollectionStore } from "@/stores/collection-store";
 
-import {
-  collectionEntryKey,
-  CollectionSpeciesList,
-  type CollectionListEntry,
-} from "./collection-species-list";
+import type { ComparisonMatch } from "../comparison";
+import { collectionEntryKey, CollectionSpeciesList } from "./collection-species-list";
 
 export function ComparisonTransfer({
   source,
@@ -22,13 +19,16 @@ export function ComparisonTransfer({
 }: {
   source: CollectionId;
   destination: CollectionId;
-  candidates: readonly CollectionListEntry[];
+  candidates: readonly ComparisonMatch[];
 }) {
   const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const transfer = useCollectionStore((state) => state.transferOwned);
-  const selected = candidates.filter((entry) => selection.has(collectionEntryKey(entry)));
+  const setOwned = useCollectionStore((state) => state.setOwned);
+  const selectable = candidates.filter((entry) => entry.available && entry.compatible);
+  const selected = selectable.filter((entry) => selection.has(collectionEntryKey(entry)));
   const selectedIds = new Set(selected.map(collectionEntryKey));
+  const matches = new Map(candidates.map((entry) => [collectionEntryKey(entry), entry]));
 
   function toggle(id: number) {
     setSelection((current) => {
@@ -37,6 +37,17 @@ export function ComparisonTransfer({
       else next.add(id);
       return next;
     });
+  }
+
+  function toggleAvailable(entry: ComparisonMatch) {
+    const id = collectionEntryKey(entry);
+    setSelection((current) => {
+      if (!current.has(id)) return current;
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    });
+    void setOwned(source, { speciesId: entry.id, formId: entry.form?.id }, !entry.available);
   }
 
   async function confirmTransfer() {
@@ -70,15 +81,21 @@ export function ComparisonTransfer({
         <Button
           variant="outline"
           className="min-h-11"
-          disabled={busy || selected.length === candidates.length}
-          onClick={() => setSelection(new Set(candidates.map(collectionEntryKey)))}
+          disabled={busy || selected.length === selectable.length}
+          onClick={() => setSelection(new Set(selectable.map(collectionEntryKey)))}
         >
           Selecionar todos
         </Button>
       </div>
       <CollectionSpeciesList
         species={candidates}
-        selection={{ ids: selectedIds, onToggle: toggle, disabled: busy }}
+        selection={{
+          ids: selectedIds,
+          matches,
+          onToggle: toggle,
+          onToggleAvailable: toggleAvailable,
+          disabled: busy,
+        }}
       />
       {selected.length > 0 && (
         <section

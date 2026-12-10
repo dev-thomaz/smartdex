@@ -179,48 +179,65 @@ describe("collection tools", () => {
         name: /Nacional/,
       }),
     );
-    const unconfirmed = screen.getByRole("region", { name: "Formas sem registro no destino" });
-    expect(within(unconfirmed).getByText("De Alola")).toBeTruthy();
-    expect(within(unconfirmed).queryByText("Forma padrão")).toBeNull();
-    expect(screen.getByText("1 Pokémon encontrado")).toBeTruthy();
-    expect(screen.getByText("Forma padrão")).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Selecionar Muk (De Alola)" }).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Selecionar Muk (Forma padrão)" })
+        .disabled,
+    ).toBe(false);
+    expect(screen.getByText("Forma sem registro no destino")).toBeTruthy();
   });
 
-  it("edits possession in the comparison and transfers only the Pokémon left in the selection", async () => {
+  it("compares registered Sword Pokémon to Sinnoh and edits availability in the same list", async () => {
     const user = userEvent.setup();
     await useCollectionStore.getState().importCollections(
       {
-        leafgreen: { caught: [1, 2, 3], owned: [2, 3], updatedAt: "" },
-        firered: { caught: [4], owned: [4], updatedAt: "" },
+        sword: { caught: [255, 403, 404, 405], updatedAt: "" },
+        "brilliant-diamond": { caught: [387, 404], updatedAt: "" },
       },
       "merge",
     );
     render(
       <ComparisonView species={collectionCatalog.species} catalogs={getComparisonCatalogs()} />,
     );
-    await chooseGame(user, /Origem/, "Pokémon LeafGreen");
+    await chooseGame(user, /Destino/, "Pokémon Brilliant Diamond");
+    await chooseGame(user, /Origem/, "Pokémon Sword");
 
-    expect(screen.queryByRole("button", { name: "Selecionar Bulbasaur" })).toBeNull();
-    await user.click(screen.getByText("Editar Tenho agora · Origem"));
-    await user.click(
-      await screen.findByRole("button", { name: "Bulbasaur na coleção", pressed: false }),
-    );
-    expect(await screen.findByRole("button", { name: "Selecionar Bulbasaur" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Selecionar Luxio" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Selecionar Torchic" })).toBeNull();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Selecionar Shinx" }).disabled,
+    ).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Selecionar Shinx" }));
+    await user.click(screen.getByRole("button", { name: "Desmarcar Shinx da Living Dex" }));
+    await screen.findByRole("button", { name: "Marcar Shinx na Living Dex" });
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Selecionar Shinx" }).disabled,
+    ).toBe(true);
+    expect(screen.queryByRole("region", { name: /Selecionados/ })).toBeNull();
+    expect(useCollectionStore.getState().caught.sword).toEqual(new Set([255, 403, 404, 405]));
+    await user.click(screen.getByRole("button", { name: "Marcar Shinx na Living Dex" }));
+    await screen.findByRole("button", { name: "Desmarcar Shinx da Living Dex" });
 
     await user.click(screen.getByRole("button", { name: "Selecionar todos" }));
-    expect(screen.getByRole("region", { name: "Selecionados (3)" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Selecionados (2)" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByRole("region", { name: /Selecionados/ })).toBeNull();
-    expect(useCollectionStore.getState().owned.firered).toEqual(new Set([4]));
 
     await user.click(screen.getByRole("button", { name: "Selecionar todos" }));
-    await user.click(screen.getByRole("button", { name: "Remover Bulbasaur da seleção" }));
-    expect(screen.getByRole("region", { name: "Selecionados (2)" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Remover Shinx da seleção" }));
+    expect(screen.getByRole("region", { name: "Selecionados (1)" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Transferir" }));
     await screen.findByText("1 Pokémon encontrado");
-    expect(useCollectionStore.getState().owned.leafgreen).toEqual(new Set([1]));
-    expect(useCollectionStore.getState().caught.leafgreen).toEqual(new Set([1, 2, 3]));
-    expect(useCollectionStore.getState().owned.firered).toEqual(new Set([4, 2, 3]));
-    expect(useCollectionStore.getState().caught.firered).toEqual(new Set([4, 2, 3]));
+    expect(useCollectionStore.getState().owned.sword).toEqual(new Set([255, 403, 404]));
+    expect(useCollectionStore.getState().caught.sword).toEqual(new Set([255, 403, 404, 405]));
+    expect(useCollectionStore.getState().owned["brilliant-diamond"]).toEqual(
+      new Set([387, 404, 405]),
+    );
+    expect(useCollectionStore.getState().caught["brilliant-diamond"]).toEqual(
+      new Set([387, 404, 405]),
+    );
   });
 });

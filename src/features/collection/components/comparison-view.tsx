@@ -20,12 +20,9 @@ import { useCollectionStore } from "@/stores/collection-store";
 import { usePreferencesStore } from "@/stores/preferences-store";
 import type { CollectionSpecies } from "@/types/domain";
 
-import { compareCollections, compareOwnedForms, type ComparisonCatalog } from "../comparison";
-import { CollectionModeChips, type CollectionMode } from "./collection-mode-chips";
+import { compareCollections, comparisonMatches, type ComparisonCatalog } from "../comparison";
 import { ComparisonGameSelect } from "./comparison-game-select";
-import { ComparisonInventory } from "./comparison-inventory";
 import { ComparisonTransfer } from "./comparison-transfer";
-import { CollectionSpeciesList, type CollectionListEntry } from "./collection-species-list";
 
 const empty = new Set<number>();
 const options = COLLECTION_IDS.map((id) => {
@@ -53,11 +50,11 @@ export function ComparisonView({
   const lastGame = usePreferencesStore((s) => s.lastGame);
   const [selectedDestination, setDestination] = useState<CollectionId | "" | null>(null);
   const [selectedDex, setDex] = useState("");
-  const [selectedGoal, setGoal] = useState<CollectionMode | null>(null);
   const [selectedSource, setSource] = useState<CollectionId | "">("");
   const caught = useCollectionStore((s) => s.caught);
   const owned = useCollectionStore((s) => s.owned);
   const ownedForms = useCollectionStore((s) => s.forms);
+  const knownForms = useCollectionStore((s) => s.knownForms);
   const ready = useCollectionStore((s) => s.status === "ready" || s.status === "error");
   const preferredDestination =
     selectedDestination ?? (isCollectionId(requested) ? requested : (lastGame ?? ""));
@@ -85,43 +82,34 @@ export function ComparisonView({
   const sources = withProgress.filter(({ id }) => id !== destination);
   const source = sources.some(({ id }) => id === selectedSource) ? selectedSource : "";
   const homeDestination = isTrackerId(destination) && COLLECTION_TRACKERS[destination].trackForms;
-  const goal = selectedGoal ?? (homeDestination ? "living" : "pokedex");
   const sourceCatalog = source ? catalogs[source] : null;
   const sourceDex = source ? (dexSets.get(source) ?? empty) : empty;
-  const available = source ? (owned[source] ?? empty) : empty;
-  const destinationOwned = destination ? (owned[destination] ?? empty) : empty;
-  const destinationForms = destination ? ownedForms[destination] : undefined;
   const differences =
     destination && source && destinationDex
       ? compareCollections(
           species,
           new Set(destinationDex.speciesIds),
-          goal === "pokedex" ? (caught[destination] ?? empty) : empty,
+          (homeDestination ? owned[destination] : caught[destination]) ?? empty,
           sourceDex,
-          available,
+          caught[source] ?? empty,
         )
       : [];
   const fromHome = isTrackerId(source) && COLLECTION_TRACKERS[source].trackForms;
-  const formResults = compareOwnedForms(
-    differences.filter(
-      (entry) => !destinationOwned.has(entry.id) || destinationForms?.[entry.id]?.length,
-    ),
+  const results = comparisonMatches(
+    differences,
+    source ? (owned[source] ?? empty) : empty,
     source ? (ownedForms[source] ?? {}) : {},
+    source ? (knownForms[source] ?? {}) : {},
     new Set(sourceCatalog?.formIds),
     new Set(destinationCatalog?.formIds),
   );
-  const missing = (entry: CollectionListEntry) =>
-    !destinationOwned.has(entry.id) ||
-    (entry.form && !destinationForms?.[entry.id]?.includes(entry.form.id));
-  const results = formResults.matches.filter(missing);
-  const unconfirmed = formResults.unconfirmed.filter(missing);
 
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold sm:text-3xl">Comparar coleções</h1>
         <p className="text-muted-foreground">
-          Compare os Pokémon marcados como Tenho agora na origem com o que falta no destino.
+          Veja o que está registrado na origem e ainda falta no destino.
         </p>
         <p id="comparison-progress-note" className="text-sm text-muted-foreground">
           Apenas jogos e coleções com pelo menos um Pokémon obtido aparecem nos seletores.
@@ -137,7 +125,6 @@ export function ComparisonView({
           onChange={(id) => {
             setDestination(id);
             setDex("");
-            setGoal(null);
             if (id === selectedSource) setSource("");
           }}
         />
@@ -163,33 +150,7 @@ export function ComparisonView({
             />
           </div>
         )}
-        {destination && (
-          <div className="sm:col-span-2">
-            <p className="mb-1.5 text-sm font-semibold">Completar</p>
-            <CollectionModeChips label="Objetivo do comparativo" value={goal} onChange={setGoal} />
-          </div>
-        )}
       </div>
-      {destination && destinationCatalog && (
-        <ComparisonInventory
-          key={destination}
-          game={destination}
-          side="Destino"
-          species={species}
-          dex={dexSets.get(destination) ?? empty}
-          validForms={destinationCatalog.formIds}
-        />
-      )}
-      {source && sourceCatalog && (
-        <ComparisonInventory
-          key={source}
-          game={source}
-          side="Origem"
-          species={species}
-          dex={sourceDex}
-          validForms={sourceCatalog.formIds}
-        />
-      )}
       {!ready ? (
         <p role="status" className="text-muted-foreground">
           Carregando seu progresso…
@@ -209,42 +170,16 @@ export function ComparisonView({
             )}
             <p role="status" className="text-muted-foreground">
               {results.length === 0
-                ? available.size === 0
-                  ? "Marque na origem os Pokémon que você tem agora."
-                  : formResults.unspecified.length || unconfirmed.length
-                    ? "Nenhuma forma confirmada para o destino."
-                    : "Nenhum Pokémon da origem está faltando no destino."
+                ? "Nenhum Pokémon da origem está faltando no destino."
                 : `${results.length} ${results.length === 1 ? "Pokémon encontrado" : "Pokémon encontrados"}`}
             </p>
             {results.length > 0 && (
               <ComparisonTransfer
-                key={`${destination}:${destinationDex?.id}:${source}:${goal}`}
+                key={`${destination}:${destinationDex?.id}:${source}`}
                 source={source}
                 destination={destination}
                 candidates={results}
               />
-            )}
-            {formResults.unspecified.length > 0 && (
-              <section aria-labelledby="unspecified-forms" className="flex flex-col gap-2">
-                <h2 id="unspecified-forms" className="text-lg font-semibold">
-                  Forma a informar na origem
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  Abra Editar Tenho agora na origem e marque a forma que você tem.
-                </p>
-                <CollectionSpeciesList
-                  key={`${destination}:unspecified`}
-                  species={formResults.unspecified}
-                />
-              </section>
-            )}
-            {unconfirmed.length > 0 && (
-              <section aria-labelledby="unconfirmed-forms" className="flex flex-col gap-2">
-                <h2 id="unconfirmed-forms" className="text-lg font-semibold">
-                  Formas sem registro no destino
-                </h2>
-                <CollectionSpeciesList key={`${destination}:unconfirmed`} species={unconfirmed} />
-              </section>
             )}
           </>
         )

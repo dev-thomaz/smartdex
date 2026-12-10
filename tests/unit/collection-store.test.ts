@@ -42,7 +42,7 @@ describe("collection persistence", () => {
 
     await store().hydrate();
     expect(store().caught["pokemon-home"]).toEqual(new Set([89]));
-    expect(store().owned.firered).toEqual(new Set());
+    expect(store().owned.firered).toEqual(new Set([1, 2, 3]));
     expect(store().caught.firered).toEqual(new Set([1, 2, 3]));
     expect(store().owned["pokemon-home"]).toEqual(new Set([89]));
     expect(store().forms["pokemon-home"]).toEqual({});
@@ -60,6 +60,7 @@ describe("collection persistence", () => {
     await store().toggleOwned("pokemon-home", 89, 10113);
     expect(store().owned["pokemon-home"]).toEqual(new Set());
     expect(store().caught["pokemon-home"]).toEqual(new Set([89]));
+    expect(store().knownForms["pokemon-home"]).toEqual({ 89: [10113, 89] });
   });
 
   it("persists caught species across reloads", async () => {
@@ -116,6 +117,7 @@ describe("Living Dex transfers", () => {
   it("leaves both collections intact when a later item in a batch is unavailable", async () => {
     await store().toggleOwned("firered", 1);
     await store().setCaught("firered", 2, true);
+    await store().setOwned("firered", { speciesId: 2 }, false);
     await expect(
       store().transferOwned("firered", "leafgreen", [{ speciesId: 1 }, { speciesId: 2 }]),
     ).rejects.toThrow("A posse");

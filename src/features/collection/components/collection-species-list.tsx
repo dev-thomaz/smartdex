@@ -9,6 +9,8 @@ import { formatNumber } from "@/features/pokedex/filters";
 import { cn } from "@/lib/utils";
 import type { CollectionForm, CollectionSpecies, OwnedForms } from "@/types/domain";
 
+import type { ComparisonMatch } from "../comparison";
+
 const PAGE_SIZE = 48;
 const row = "flex w-full items-center gap-3 rounded-xl border bg-card p-2.5 text-left sm:px-3";
 
@@ -30,14 +32,28 @@ export function CollectionSpeciesList({
     statusLabel?: string;
     regional?: { owned: OwnedForms; onToggle: (id: number, formId: number) => void };
   };
-  selection?: { ids: ReadonlySet<number>; onToggle: (id: number) => void; disabled?: boolean };
+  selection?: {
+    ids: ReadonlySet<number>;
+    matches: ReadonlyMap<number, ComparisonMatch>;
+    onToggle: (id: number) => void;
+    onToggleAvailable: (match: ComparisonMatch) => void;
+    disabled?: boolean;
+  };
 }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
 
   return (
     <div className="flex flex-col gap-4">
-      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <ul
+        className={
+          selection
+            ? "grid gap-2 lg:grid-cols-2"
+            : "grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+        }
+      >
         {species.slice(0, limit).map(({ id, name, artId, form, forms }) => {
+          const key = form?.id ?? id;
+          const match = selection?.matches.get(key);
           const regional = tracking?.regional;
           const caught = tracking?.caught.has(id) ?? false;
           const owned =
@@ -57,6 +73,11 @@ export function CollectionSpeciesList({
                 <span className="tabular text-xs text-muted-foreground">{formatNumber(id)}</span>
                 <span className="font-semibold">{name}</span>
                 {label && <span className="text-xs text-muted-foreground">{label}</span>}
+                {match && !match.compatible && (
+                  <span className="text-xs text-muted-foreground">
+                    Forma sem registro no destino
+                  </span>
+                )}
               </span>
             </>
           );
@@ -120,6 +141,54 @@ export function CollectionSpeciesList({
               </li>
             );
           }
+          if (selection && match) {
+            const displayName = form ? `${name} (${form.label})` : name;
+            const selected = selection.ids.has(key);
+            return (
+              <li
+                key={key}
+                className={cn(
+                  "flex items-center gap-1 rounded-xl border bg-card p-1.5",
+                  selected && "border-caught bg-accent",
+                )}
+              >
+                <button
+                  type="button"
+                  aria-label={`Selecionar ${displayName}`}
+                  aria-pressed={selected}
+                  disabled={selection.disabled || !match.available || !match.compatible}
+                  onClick={() => selection.onToggle(key)}
+                  className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring enabled:hover:bg-accent disabled:opacity-65"
+                >
+                  {selected ? (
+                    <Check className="size-4 shrink-0 text-caught" aria-hidden="true" />
+                  ) : (
+                    <span
+                      className="size-4 shrink-0 rounded border border-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {contents}
+                </button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-pressed={match.available}
+                  aria-label={`${match.available ? "Desmarcar" : "Marcar"} ${displayName} ${match.available ? "da" : "na"} Living Dex`}
+                  disabled={selection.disabled}
+                  onClick={() => selection.onToggleAvailable(match)}
+                  className="min-h-11 gap-1.5 px-2 text-xs"
+                >
+                  {match.available ? (
+                    <Check className="text-caught" aria-hidden="true" />
+                  ) : (
+                    <Plus aria-hidden="true" />
+                  )}
+                  {match.available ? "Na Living Dex" : "Marcar na Living Dex"}
+                </Button>
+              </li>
+            );
+          }
           return (
             <li key={form?.id ?? id}>
               {tracking ? (
@@ -139,28 +208,6 @@ export function CollectionSpeciesList({
                     <Check className="size-5 shrink-0 text-caught" aria-hidden="true" />
                   ) : (
                     <Plus className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  )}
-                </button>
-              ) : selection ? (
-                <button
-                  type="button"
-                  aria-label={`Selecionar ${name}${form ? ` (${form.label})` : ""}`}
-                  aria-pressed={selection.ids.has(form?.id ?? id)}
-                  disabled={selection.disabled}
-                  onClick={() => selection.onToggle(form?.id ?? id)}
-                  className={cn(
-                    row,
-                    "h-full hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring aria-pressed:border-caught aria-pressed:bg-accent",
-                  )}
-                >
-                  {contents}
-                  {selection.ids.has(form?.id ?? id) ? (
-                    <Check className="size-5 shrink-0 text-caught" aria-hidden="true" />
-                  ) : (
-                    <span
-                      className="size-5 shrink-0 rounded-md border border-input"
-                      aria-hidden="true"
-                    />
                   )}
                 </button>
               ) : (

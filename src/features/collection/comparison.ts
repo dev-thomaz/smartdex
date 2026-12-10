@@ -7,52 +7,57 @@ export interface ComparisonCatalog {
   formIds?: number[];
 }
 
-/** Species owned in the source and compatible with, but unmarked in, the destination. */
+/** Species registered in the source and missing from the selected destination dex. */
 export function compareCollections(
   species: readonly CollectionSpecies[],
   destinationDex: ReadonlySet<number>,
   destinationCaught: ReadonlySet<number>,
   sourceDex: ReadonlySet<number>,
-  sourceOwned: ReadonlySet<number>,
+  sourceCaught: ReadonlySet<number>,
 ): CollectionSpecies[] {
   return species.filter(
     ({ id }) =>
-      sourceOwned.has(id) &&
+      sourceCaught.has(id) &&
       sourceDex.has(id) &&
       destinationDex.has(id) &&
       !destinationCaught.has(id),
   );
 }
 
-type FormMatch = CollectionSpecies & { form?: CollectionForm };
+export type ComparisonMatch = CollectionSpecies & {
+  form?: CollectionForm;
+  available: boolean;
+  compatible: boolean;
+};
 
-export function compareOwnedForms(
+export function comparisonMatches(
   species: readonly CollectionSpecies[],
-  owned: OwnedForms,
+  owned: ReadonlySet<number>,
+  ownedForms: OwnedForms,
+  knownForms: OwnedForms,
   sourceForms: ReadonlySet<number>,
   destinationForms: ReadonlySet<number>,
-): { matches: FormMatch[]; unspecified: CollectionSpecies[]; unconfirmed: FormMatch[] } {
-  const matches: FormMatch[] = [];
-  const unspecified: CollectionSpecies[] = [];
-  const unconfirmed: FormMatch[] = [];
+): ComparisonMatch[] {
+  return species.flatMap((entry) => {
+    const available = owned.has(entry.id);
+    const generic = { ...entry, available, compatible: true };
+    if (!entry.forms) return [generic];
 
-  for (const entry of species) {
-    if (!entry.forms) {
-      matches.push(entry);
-      continue;
+    const current = ownedForms[entry.id] ?? [];
+    const known = knownForms[entry.id] ?? current;
+    const recorded = entry.forms.filter(({ id }) => known.includes(id));
+    if (recorded.length > 0 && (current.length > 0 || !available || recorded.length === 1)) {
+      return recorded.map((form) => ({
+        ...entry,
+        form,
+        available: available && (current.length === 0 || current.includes(form.id)),
+        compatible: destinationForms.has(form.id),
+      }));
     }
-    const recorded = owned[entry.id];
-    const possible = entry.forms.filter(({ id }) => sourceForms.has(id));
-    const forms = recorded?.length
-      ? entry.forms.filter(({ id }) => recorded.includes(id))
-      : possible.length === 1
-        ? possible
-        : [];
-    if (forms.length === 0) unspecified.push(entry);
-    for (const form of forms) {
-      const result = destinationForms.has(form.id) ? matches : unconfirmed;
-      result.push({ ...entry, form });
-    }
-  }
-  return { matches, unspecified, unconfirmed };
+
+    const supported = entry.forms.filter(({ id }) => sourceForms.has(id));
+    if (supported.length !== 1) return [generic];
+    const [form] = supported;
+    return [{ ...entry, form, available, compatible: destinationForms.has(form.id) }];
+  });
 }
