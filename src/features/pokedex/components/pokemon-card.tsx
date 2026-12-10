@@ -7,6 +7,7 @@ import { memo, type CSSProperties } from "react";
 import { PokemonArtwork } from "@/components/pokemon/pokemon-artwork";
 import { PokeballIcon } from "@/components/pokemon/pokeball-icon";
 import { TypeList } from "@/components/pokemon/type-badge";
+import { OwnershipToggle } from "@/features/collection/components/ownership-toggle";
 import { GAMES, isGameId, type GameId } from "@/features/games/config";
 import { cn } from "@/lib/utils";
 
@@ -39,13 +40,13 @@ export const PokemonCard = memo(function PokemonCard({
     <li
       style={caught ? tint : undefined}
       className={cn(
-        "group relative rounded-2xl border bg-card shadow-(--shadow-card) transition-[border-color,box-shadow,background] [contain-intrinsic-size:auto_232px] [content-visibility:auto] hover:border-foreground/20",
+        "group relative flex flex-col rounded-2xl border bg-card shadow-(--shadow-card) transition-[border-color,box-shadow,background] [contain-intrinsic-size:auto_276px] [content-visibility:auto] hover:border-foreground/20",
         caught && "caught-surface",
       )}
     >
       <Link
         href={`/${game}/pokemon/${entry.slug}`}
-        className="flex h-full flex-col items-center gap-2 rounded-2xl px-3 pt-3 pb-4 outline-none focus-visible:ring-3 focus-visible:ring-ring"
+        className="flex flex-1 flex-col items-center gap-2 rounded-2xl px-3 pt-3 pb-3 outline-none focus-visible:ring-3 focus-visible:ring-ring"
       >
         <span
           className={cn(
@@ -67,12 +68,20 @@ export const PokemonCard = memo(function PokemonCard({
         <TypeList types={entry.types} size="sm" className="justify-center" />
         <ExclusiveTag game={game} exclusiveTo={entry.exclusiveTo} />
       </Link>
+      <OwnershipToggle
+        game={game}
+        speciesId={entry.id}
+        name={entry.name}
+        className="mx-2 mb-2 px-1.5 text-xs sm:text-sm"
+      />
       <button
         type="button"
         onClick={() => onToggle(entry.id)}
         aria-pressed={caught}
         aria-label={
-          caught ? `Desmarcar ${entry.name} como capturado` : `Marcar ${entry.name} como capturado`
+          caught
+            ? `Remover ${entry.name} do registro da Pokédex`
+            : `Registrar ${entry.name} na Pokédex`
         }
         className="absolute top-1.5 right-1.5 grid size-11 place-items-center rounded-full transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring"
       >

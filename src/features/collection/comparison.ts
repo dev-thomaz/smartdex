@@ -1,6 +1,7 @@
 import type { CollectionForm, CollectionSpecies, OwnedForms } from "@/types/domain";
 
 export interface ComparisonCatalog {
+  coverPokemonId: number | null;
   speciesIds: number[];
   dexes: { id: string; speciesIds: number[] }[];
   formIds?: number[];
@@ -12,11 +13,11 @@ export function compareCollections(
   destinationDex: ReadonlySet<number>,
   destinationCaught: ReadonlySet<number>,
   sourceDex: ReadonlySet<number>,
-  sourceCaught: ReadonlySet<number>,
+  sourceOwned: ReadonlySet<number>,
 ): CollectionSpecies[] {
   return species.filter(
     ({ id }) =>
-      sourceCaught.has(id) &&
+      sourceOwned.has(id) &&
       sourceDex.has(id) &&
       destinationDex.has(id) &&
       !destinationCaught.has(id),
@@ -25,9 +26,10 @@ export function compareCollections(
 
 type FormMatch = CollectionSpecies & { form?: CollectionForm };
 
-export function compareHomeForms(
+export function compareOwnedForms(
   species: readonly CollectionSpecies[],
   owned: OwnedForms,
+  sourceForms: ReadonlySet<number>,
   destinationForms: ReadonlySet<number>,
 ): { matches: FormMatch[]; unspecified: CollectionSpecies[]; unconfirmed: FormMatch[] } {
   const matches: FormMatch[] = [];
@@ -39,7 +41,13 @@ export function compareHomeForms(
       matches.push(entry);
       continue;
     }
-    const forms = entry.forms.filter(({ id }) => owned[entry.id]?.includes(id));
+    const recorded = owned[entry.id];
+    const possible = entry.forms.filter(({ id }) => sourceForms.has(id));
+    const forms = recorded?.length
+      ? entry.forms.filter(({ id }) => recorded.includes(id))
+      : possible.length === 1
+        ? possible
+        : [];
     if (forms.length === 0) unspecified.push(entry);
     for (const form of forms) {
       const result = destinationForms.has(form.id) ? matches : unconfirmed;

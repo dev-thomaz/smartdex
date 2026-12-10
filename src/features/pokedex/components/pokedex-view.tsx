@@ -4,10 +4,14 @@ import { Info, SearchX } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  CollectionModeChips,
+  type CollectionMode,
+} from "@/features/collection/components/collection-mode-chips";
 import { ProgressMeter } from "@/features/collection/components/progress-meter";
 import { computeProgress } from "@/features/collection/progress";
 import { GAMES, getGameVersionGroup, getSiblingGames } from "@/features/games/config";
-import { useCaughtSet, useCollectionStore } from "@/stores/collection-store";
+import { useCaughtSet, useCollectionStore, useOwnedSet } from "@/stores/collection-store";
 import { defaultViewFor, usePreferencesStore } from "@/stores/preferences-store";
 
 import { coverageNotices } from "@/features/library/coverage";
@@ -45,6 +49,10 @@ export function PokedexView() {
   const setQuery = usePreferencesStore((s) => s.setQuery);
   const resetView = usePreferencesStore((s) => s.resetView);
   const caught = useCaughtSet(game);
+  const owned = useOwnedSet(game);
+  const [mode, setMode] = useState<CollectionMode>("pokedex");
+  const marks = mode === "living" ? owned : caught;
+  const marksLabel = mode === "living" ? "Tenho agora" : "Registrados";
   const collectionStatus = useCollectionStore((s) => s.status);
   const toggle = useCollectionStore((s) => s.toggle);
 
@@ -60,20 +68,20 @@ export function PokedexView() {
 
   const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(
-    () => filterEntries(entries, { ...view, query: deferredQuery, game }, caught),
-    [entries, view, deferredQuery, caught, game],
+    () => filterEntries(entries, { ...view, query: deferredQuery, game }, marks),
+    [entries, view, deferredQuery, marks, game],
   );
 
   const progress = useMemo(
     () =>
       collectionStatus === "ready" || collectionStatus === "error"
-        ? computeProgress(entries, caught, view.dex)
+        ? computeProgress(entries, marks, view.dex)
         : null,
-    [entries, caught, view.dex, collectionStatus],
+    [entries, marks, view.dex, collectionStatus],
   );
 
   // Incremental rendering: show PAGE_SIZE cards, add more near the end.
-  const filterKey = `${game}|${view.dex}|${view.status}|${view.version}|${view.types.join(",")}|${view.sort}|${deferredQuery}`;
+  const filterKey = `${game}|${view.dex}|${mode}|${view.status}|${view.version}|${view.types.join(",")}|${view.sort}|${deferredQuery}`;
 
   // Version exclusives inside the selected dex (counts shown on the chips).
   const versionOptions = useMemo(() => {
@@ -125,7 +133,7 @@ export function PokedexView() {
           <p className="text-sm font-semibold text-muted-foreground">{GAMES[game].name}</p>
           <h1 className="text-2xl font-bold sm:text-3xl">{dexLabel}</h1>
         </div>
-        <ProgressMeter label="Capturados" progress={progress} className="w-full lg:max-w-sm" />
+        <ProgressMeter label={marksLabel} progress={progress} className="w-full lg:max-w-sm" />
       </header>
 
       {notices.length > 0 && (
@@ -153,7 +161,17 @@ export function PokedexView() {
       </div>
 
       <div className="flex flex-col gap-3">
-        <StatusChips value={view.status} onChange={(status) => updateView(game, { status })} />
+        <CollectionModeChips value={mode} onChange={setMode} label="Acompanhamento" />
+        {mode === "living" && (
+          <p className="text-sm text-muted-foreground">
+            Marque Tenho agora para os Pokémon que estão na sua equipe ou nas suas caixas.
+          </p>
+        )}
+        <StatusChips
+          value={view.status}
+          onChange={(status) => updateView(game, { status })}
+          caughtLabel={marksLabel}
+        />
         {versionOptions.length > 0 && (
           <VersionChips
             options={versionOptions}

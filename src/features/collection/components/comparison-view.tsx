@@ -1,13 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import {
   COLLECTION_IDS,
   COLLECTION_TRACKERS,
-  getCollectionHref,
   getCollectionLabel,
   getGameVersionGroup,
   getHomeTransferMode,
@@ -22,15 +20,18 @@ import { useCollectionStore } from "@/stores/collection-store";
 import { usePreferencesStore } from "@/stores/preferences-store";
 import type { CollectionSpecies } from "@/types/domain";
 
-import { compareCollections, compareHomeForms, type ComparisonCatalog } from "../comparison";
-import { CollectionSpeciesList } from "./collection-species-list";
+import { compareCollections, compareOwnedForms, type ComparisonCatalog } from "../comparison";
+import { CollectionModeChips, type CollectionMode } from "./collection-mode-chips";
+import { ComparisonGameSelect } from "./comparison-game-select";
+import { ComparisonInventory } from "./comparison-inventory";
+import { ComparisonTransfer } from "./comparison-transfer";
+import { CollectionSpeciesList, type CollectionListEntry } from "./collection-species-list";
 
 const empty = new Set<number>();
-const options = COLLECTION_IDS.map((id) => ({ id, name: getCollectionLabel(id).name })).sort(
-  (a, b) => a.name.localeCompare(b.name, "en"),
-);
-const selectClass =
-  "min-h-12 w-full min-w-0 rounded-xl border border-input bg-card px-3 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-60";
+const options = COLLECTION_IDS.map((id) => {
+  const { name, accent } = getCollectionLabel(id);
+  return { id, name, accent };
+}).sort((a, b) => a.name.localeCompare(b.name, "en"));
 
 const transferNotes = {
   connected:
@@ -52,8 +53,10 @@ export function ComparisonView({
   const lastGame = usePreferencesStore((s) => s.lastGame);
   const [selectedDestination, setDestination] = useState<CollectionId | "" | null>(null);
   const [selectedDex, setDex] = useState("");
+  const [selectedGoal, setGoal] = useState<CollectionMode | null>(null);
   const [selectedSource, setSource] = useState<CollectionId | "">("");
   const caught = useCollectionStore((s) => s.caught);
+  const owned = useCollectionStore((s) => s.owned);
   const ownedForms = useCollectionStore((s) => s.forms);
   const ready = useCollectionStore((s) => s.status === "ready" || s.status === "error");
   const preferredDestination =
@@ -63,10 +66,14 @@ export function ComparisonView({
     () => new Map(COLLECTION_IDS.map((id) => [id, new Set(catalogs[id].speciesIds)])),
     [catalogs],
   );
-  const withProgress = options.filter(({ id }) => {
-    const allowed = dexSets.get(id);
-    return [...(caught[id] ?? empty)].some((speciesId) => allowed?.has(speciesId));
-  });
+  const withProgress = options
+    .filter(({ id }) => {
+      const allowed = dexSets.get(id);
+      return [...(caught[id] ?? empty), ...(owned[id] ?? empty)].some((speciesId) =>
+        allowed?.has(speciesId),
+      );
+    })
+    .map((option) => ({ ...option, coverPokemonId: catalogs[option.id].coverPokemonId }));
   const destination = withProgress.some(({ id }) => id === preferredDestination)
     ? preferredDestination
     : "";
@@ -77,81 +84,71 @@ export function ComparisonView({
 
   const sources = withProgress.filter(({ id }) => id !== destination);
   const source = sources.some(({ id }) => id === selectedSource) ? selectedSource : "";
+  const homeDestination = isTrackerId(destination) && COLLECTION_TRACKERS[destination].trackForms;
+  const goal = selectedGoal ?? (homeDestination ? "living" : "pokedex");
+  const sourceCatalog = source ? catalogs[source] : null;
+  const sourceDex = source ? (dexSets.get(source) ?? empty) : empty;
+  const available = source ? (owned[source] ?? empty) : empty;
+  const destinationOwned = destination ? (owned[destination] ?? empty) : empty;
+  const destinationForms = destination ? ownedForms[destination] : undefined;
   const differences =
     destination && source && destinationDex
       ? compareCollections(
           species,
           new Set(destinationDex.speciesIds),
-          caught[destination] ?? empty,
-          dexSets.get(source) ?? empty,
-          caught[source] ?? empty,
+          goal === "pokedex" ? (caught[destination] ?? empty) : empty,
+          sourceDex,
+          available,
         )
       : [];
-  const regional = isTrackerId(source) && COLLECTION_TRACKERS[source].trackForms ? source : null;
-  const formResults =
-    regional && destinationCatalog
-      ? compareHomeForms(
-          differences,
-          ownedForms[regional] ?? {},
-          new Set(destinationCatalog.formIds),
-        )
-      : null;
-  const results = formResults?.matches ?? differences;
+  const fromHome = isTrackerId(source) && COLLECTION_TRACKERS[source].trackForms;
+  const formResults = compareOwnedForms(
+    differences.filter(
+      (entry) => !destinationOwned.has(entry.id) || destinationForms?.[entry.id]?.length,
+    ),
+    source ? (ownedForms[source] ?? {}) : {},
+    new Set(sourceCatalog?.formIds),
+    new Set(destinationCatalog?.formIds),
+  );
+  const missing = (entry: CollectionListEntry) =>
+    !destinationOwned.has(entry.id) ||
+    (entry.form && !destinationForms?.[entry.id]?.includes(entry.form.id));
+  const results = formResults.matches.filter(missing);
+  const unconfirmed = formResults.unconfirmed.filter(missing);
 
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold sm:text-3xl">Comparar coleções</h1>
         <p className="text-muted-foreground">
-          Veja quais Pokémon obtidos na origem são compatíveis com o destino e ainda faltam nele.
+          Compare os Pokémon marcados como Tenho agora na origem com o que falta no destino.
         </p>
         <p id="comparison-progress-note" className="text-sm text-muted-foreground">
           Apenas jogos e coleções com pelo menos um Pokémon obtido aparecem nos seletores.
         </p>
       </header>
       <div className="grid gap-4 rounded-2xl border bg-card p-4 sm:grid-cols-2 sm:p-5">
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold">
-          Destino · onde faltam
-          <select
-            className={selectClass}
-            value={destination}
-            aria-describedby="comparison-progress-note"
-            disabled={!ready || withProgress.length === 0}
-            onChange={(event) => {
-              const id = event.target.value;
-              setDestination(isCollectionId(id) ? id : "");
-              setDex("");
-              if (id === selectedSource) setSource("");
-            }}
-          >
-            <option value="">Selecione um jogo ou coleção</option>
-            {withProgress.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold">
-          Origem · onde você já tem
-          <select
-            className={selectClass}
-            value={source}
-            aria-describedby="comparison-progress-note"
-            disabled={!ready || !destination || sources.length === 0}
-            onChange={(event) => {
-              const id = event.target.value;
-              setSource(isCollectionId(id) ? id : "");
-            }}
-          >
-            <option value="">Selecione uma coleção com progresso</option>
-            {sources.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ComparisonGameSelect
+          label="Destino · onde faltam"
+          value={destination}
+          options={withProgress}
+          placeholder="Selecione um jogo ou coleção"
+          disabled={!ready || withProgress.length === 0}
+          onChange={(id) => {
+            setDestination(id);
+            setDex("");
+            setGoal(null);
+            if (id === selectedSource) setSource("");
+          }}
+        />
+        <ComparisonGameSelect
+          label="Origem · onde você já tem"
+          value={source}
+          options={sources}
+          placeholder="Selecione uma coleção com progresso"
+          disabled={!ready || !destination || sources.length === 0}
+          onChange={setSource}
+        />
         {isGameId(destination) && destinationDex && destinationDexes.length > 1 && (
           <div className="min-w-0 sm:col-span-2">
             <DexTabs
@@ -166,7 +163,33 @@ export function ComparisonView({
             />
           </div>
         )}
+        {destination && (
+          <div className="sm:col-span-2">
+            <p className="mb-1.5 text-sm font-semibold">Completar</p>
+            <CollectionModeChips label="Objetivo do comparativo" value={goal} onChange={setGoal} />
+          </div>
+        )}
       </div>
+      {destination && destinationCatalog && (
+        <ComparisonInventory
+          key={destination}
+          game={destination}
+          side="Destino"
+          species={species}
+          dex={dexSets.get(destination) ?? empty}
+          validForms={destinationCatalog.formIds}
+        />
+      )}
+      {source && sourceCatalog && (
+        <ComparisonInventory
+          key={source}
+          game={source}
+          side="Origem"
+          species={species}
+          dex={sourceDex}
+          validForms={sourceCatalog.formIds}
+        />
+      )}
       {!ready ? (
         <p role="status" className="text-muted-foreground">
           Carregando seu progresso…
@@ -179,38 +202,35 @@ export function ComparisonView({
         destination &&
         source && (
           <>
-            {regional && (
+            {fromHome && (
               <p className="rounded-xl border bg-card p-3 text-sm text-muted-foreground">
                 {transferNotes[getHomeTransferMode(destination)]}
               </p>
             )}
             <p role="status" className="text-muted-foreground">
               {results.length === 0
-                ? formResults?.unspecified.length || formResults?.unconfirmed.length
-                  ? "Nenhuma forma confirmada para o destino."
-                  : "Nenhum Pokémon da origem está faltando no destino."
+                ? available.size === 0
+                  ? "Marque na origem os Pokémon que você tem agora."
+                  : formResults.unspecified.length || unconfirmed.length
+                    ? "Nenhuma forma confirmada para o destino."
+                    : "Nenhum Pokémon da origem está faltando no destino."
                 : `${results.length} ${results.length === 1 ? "Pokémon encontrado" : "Pokémon encontrados"}`}
             </p>
             {results.length > 0 && (
-              <CollectionSpeciesList
-                key={`${destination}:${destinationDex?.id}:${source}`}
-                species={results}
+              <ComparisonTransfer
+                key={`${destination}:${destinationDex?.id}:${source}:${goal}`}
+                source={source}
+                destination={destination}
+                candidates={results}
               />
             )}
-            {regional && formResults && formResults.unspecified.length > 0 && (
+            {formResults.unspecified.length > 0 && (
               <section aria-labelledby="unspecified-forms" className="flex flex-col gap-2">
                 <h2 id="unspecified-forms" className="text-lg font-semibold">
-                  Forma a informar no HOME
+                  Forma a informar na origem
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  Estas marcações foram feitas por espécie. Escolha a forma na sua{" "}
-                  <Link
-                    href={getCollectionHref(regional)}
-                    className="font-semibold text-primary underline"
-                  >
-                    coleção do HOME
-                  </Link>
-                  .
+                  Abra Editar Tenho agora na origem e marque a forma que você tem.
                 </p>
                 <CollectionSpeciesList
                   key={`${destination}:unspecified`}
@@ -218,15 +238,12 @@ export function ComparisonView({
                 />
               </section>
             )}
-            {formResults && formResults.unconfirmed.length > 0 && (
+            {unconfirmed.length > 0 && (
               <section aria-labelledby="unconfirmed-forms" className="flex flex-col gap-2">
                 <h2 id="unconfirmed-forms" className="text-lg font-semibold">
                   Formas sem registro no destino
                 </h2>
-                <CollectionSpeciesList
-                  key={`${destination}:unconfirmed`}
-                  species={formResults.unconfirmed}
-                />
+                <CollectionSpeciesList key={`${destination}:unconfirmed`} species={unconfirmed} />
               </section>
             )}
           </>

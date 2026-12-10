@@ -22,14 +22,16 @@ próprio progresso. A biblioteca também oferece coleções manuais para Pokémo
 - **Exclusivos de versão**: derivados dos encontros por versão da PokéAPI (ignorando trocas com NPC e
   o Friend Safari). Cards e páginas mostram "Exclusivo de X" ou "Só em Y". Indisponível quando a
   PokéAPI não tem encontros do jogo (Scarlet/Violet, BDSP, ORAS).
-- **Captura em um toque** direto no card, com progresso por Pokédex e por jogo.
+- **Pokédex e Living Dex**: marque o registro da Pokédex e use **Tenho agora** para os Pokémon que
+  estão na equipe ou nas caixas. Marcar a posse também registra a espécie na Pokédex.
 - **Pokémon HOME e Pokémon GO**: listas por espécie com busca, filtros de obtidos e faltantes,
   progresso e backup no SmartDex. O HOME usa a Pokédex Nacional da PokéAPI e o GO usa os lançamentos
   registrados pelo PvPoke, complementados com lançamentos confirmados pela equipe do jogo.
 - **Comparar coleções** (`/comparar`): selecione um destino e uma origem com progresso para ver as
-  espécies compatíveis que você possui na origem e ainda precisa na Pokédex selecionada. A seleção
-  começa pela Pokédex padrão do jogo. O HOME registra variantes regionais separadamente e o
-  comparativo verifica a forma quando a coleção do HOME é a origem.
+  espécies compatíveis marcadas como **Tenho agora** na origem e que faltam na Pokédex ou Living Dex
+  do destino. Edite a posse na própria tela e selecione vários Pokémon para registrar a transferência
+  de uma vez. O registro da Pokédex de origem é preservado, e as formas regionais continuam
+  associadas aos Pokémon que possuem uma forma informada.
 - **Página do Pokémon**: arte oficial, tipos, altura, peso, habilidades, texto da Pokédex do jogo,
   formas regionais, atributos base, golpes (nível, TM, TR, Egg Moves, tutor), cadeia evolutiva com
   condições em português, fraquezas/resistências/imunidades e locais de encontro (incluindo Max

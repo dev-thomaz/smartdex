@@ -37,7 +37,7 @@ export function ProgressMeter({ label, progress, className, size = "md" }: Progr
         aria-valuenow={progress?.caught ?? 0}
         aria-valuetext={
           progress
-            ? `${progress.caught} de ${progress.total} capturados, faltam ${progress.missing}`
+            ? `${progress.caught} de ${progress.total}, faltam ${progress.missing}`
             : "Carregando"
         }
         className={cn(

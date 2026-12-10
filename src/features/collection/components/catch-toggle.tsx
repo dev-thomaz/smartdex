@@ -6,7 +6,6 @@ import { PokeballIcon } from "@/components/pokemon/pokeball-icon";
 
 import { Button } from "@/components/ui/button";
 import type { GameId } from "@/features/games/config";
-import { GAMES } from "@/features/games/config";
 import { cn } from "@/lib/utils";
 import { useCollectionStore, useIsCaught } from "@/stores/collection-store";
 
@@ -27,9 +26,7 @@ export function CatchToggle({
       onClick={() => void toggle(game, speciesId)}
       aria-pressed={caught}
       aria-label={
-        caught
-          ? `${name} capturado em ${GAMES[game].name}. Desmarcar`
-          : `Marcar ${name} como capturado em ${GAMES[game].name}`
+        caught ? `Remover ${name} do registro da Pokédex` : `Registrar ${name} na Pokédex`
       }
       variant="outline"
       className={cn(
@@ -42,7 +39,7 @@ export function CatchToggle({
       ) : (
         <Plus className="size-5" aria-hidden="true" />
       )}
-      {caught ? "Capturado" : "Marcar como capturado"}
+      {caught ? "Registrado na Pokédex" : "Registrar na Pokédex"}
     </Button>
   );
 }

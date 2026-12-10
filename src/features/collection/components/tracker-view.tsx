@@ -13,10 +13,11 @@ import {
   matchesStatus,
   type StatusFilter,
 } from "@/features/pokedex/filters";
-import { useCaughtSet, useCollectionStore } from "@/stores/collection-store";
+import { useCaughtSet, useCollectionStore, useOwnedSet } from "@/stores/collection-store";
 import type { CollectionSpecies } from "@/types/domain";
 
 import { computeProgressForSpecies } from "../progress";
+import { CollectionModeChips, type CollectionMode } from "./collection-mode-chips";
 import { CollectionSpeciesList } from "./collection-species-list";
 import { ProgressMeter } from "./progress-meter";
 
@@ -35,20 +36,23 @@ export function TrackerView({
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const caught = useCaughtSet(id);
+  const owned = useOwnedSet(id);
+  const [mode, setMode] = useState<CollectionMode>("living");
   const toggle = useCollectionStore((s) => s.toggle);
-  const owned = useCollectionStore((s) => s.forms[id] ?? EMPTY_FORMS);
-  const toggleForm = useCollectionStore((s) => s.toggleForm);
+  const forms = useCollectionStore((s) => s.forms[id] ?? EMPTY_FORMS);
+  const toggleOwned = useCollectionStore((s) => s.toggleOwned);
   const tracker = COLLECTION_TRACKERS[id];
+  const marks = mode === "living" ? owned : caught;
   const ready = useCollectionStore((s) => s.status === "ready" || s.status === "error");
   const progress = ready
     ? computeProgressForSpecies(
         species.map((entry) => entry.id),
-        caught,
+        marks,
       )
     : null;
   const filtered = species.filter(
     (entry) =>
-      matchesStatus(entry, status, caught) &&
+      matchesStatus(entry, status, marks) &&
       (matchesQuery(entry, ALL_DEX, deferredQuery) ||
         (tracker.trackForms &&
           entry.forms?.some((form) =>
@@ -93,21 +97,32 @@ export function TrackerView({
         )}
       </section>
       <div className="flex flex-col gap-3">
+        {!tracker.trackForms && (
+          <CollectionModeChips label="Acompanhamento" value={mode} onChange={setMode} />
+        )}
         <SearchField game={id} value={query} onChange={setQuery} />
-        <StatusChips value={status} onChange={setStatus} caughtLabel="Obtidos" />
+        <StatusChips
+          value={status}
+          onChange={setStatus}
+          caughtLabel={mode === "living" ? "Tenho agora" : "Registrados"}
+        />
       </div>
       <p className="text-sm text-muted-foreground" role="status">
         {filtered.length ? `${filtered.length} Pokémon` : "Nenhum Pokémon encontrado."}
       </p>
       {filtered.length > 0 && (
         <CollectionSpeciesList
-          key={`${status}:${deferredQuery}`}
+          key={`${mode}:${status}:${deferredQuery}`}
           species={filtered}
           tracking={{
-            caught,
-            onToggle: (speciesId) => void toggle(id, speciesId),
+            caught: marks,
+            statusLabel: mode === "pokedex" ? "registrado na Pokédex" : undefined,
+            onToggle: (speciesId) => void (mode === "living" ? toggleOwned : toggle)(id, speciesId),
             regional: tracker.trackForms
-              ? { owned, onToggle: (speciesId, formId) => void toggleForm(id, speciesId, formId) }
+              ? {
+                  owned: forms,
+                  onToggle: (speciesId, formId) => void toggleOwned(id, speciesId, formId),
+                }
               : undefined,
           }}
         />

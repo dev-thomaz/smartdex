@@ -10,17 +10,18 @@
 
 import { z } from "zod";
 
-import { isCollectionId, type CollectionId } from "@/features/games/config";
+import { isCollectionId, isTrackerId, type CollectionId } from "@/features/games/config";
 import type { OwnedForms } from "@/types/domain";
 import { mergeOwnedForms } from "./forms";
 
 export const BACKUP_APP_ID = "smartdex";
-export const BACKUP_SCHEMA_VERSION = 2;
+export const BACKUP_SCHEMA_VERSION = 3;
 
 const speciesIdSchema = z.number().int().positive().max(100_000);
 
 const collectionSchema = z.object({
   caught: z.array(speciesIdSchema).max(10_000),
+  owned: z.array(speciesIdSchema).max(10_000).optional(),
   forms: z.record(z.string().regex(/^[1-9]\d{0,5}$/), z.array(speciesIdSchema).max(500)).optional(),
   updatedAt: z.string().optional(),
 });
@@ -42,6 +43,7 @@ export type Backup = z.infer<typeof backupSchema>;
 
 export interface BackupCollection {
   caught: number[];
+  owned?: number[];
   forms?: OwnedForms;
   updatedAt: string;
 }
@@ -65,9 +67,11 @@ export function createBackup(input: {
   for (const [gameId, collection] of Object.entries(input.collections)) {
     if (!collection) continue;
     const caught = new Set(collection.caught);
-    const forms = mergeOwnedForms({}, collection.forms ?? {}, caught);
+    const owned = new Set(collection.owned ?? (isTrackerId(gameId) ? caught : []));
+    const forms = mergeOwnedForms({}, collection.forms ?? {}, owned);
     collections[gameId] = {
       caught: [...caught].sort((a, b) => a - b),
+      owned: [...owned].sort((a, b) => a - b),
       ...(Object.keys(forms).length > 0 && { forms }),
       updatedAt: collection.updatedAt,
     };
@@ -87,9 +91,9 @@ function migrateBackup(data: unknown): unknown {
     typeof data === "object" &&
     data !== null &&
     "schemaVersion" in data &&
-    data.schemaVersion === 1
+    (data.schemaVersion === 1 || data.schemaVersion === 2)
   ) {
-    return { ...data, schemaVersion: 2 };
+    return { ...data, schemaVersion: BACKUP_SCHEMA_VERSION };
   }
   return data;
 }
@@ -133,9 +137,11 @@ export function parseBackup(text: string): ParseResult {
       continue;
     }
     const caught = new Set(collection.caught);
-    const forms = mergeOwnedForms({}, collection.forms ?? {}, caught);
+    const owned = new Set(collection.owned ?? (isTrackerId(gameId) ? caught : []));
+    const forms = mergeOwnedForms({}, collection.forms ?? {}, owned);
     collections[gameId] = {
       caught: [...caught].sort((a, b) => a - b),
+      owned: [...owned].sort((a, b) => a - b),
       ...(Object.keys(forms).length > 0 && { forms }),
       updatedAt: collection.updatedAt ?? result.data.exportedAt,
     };

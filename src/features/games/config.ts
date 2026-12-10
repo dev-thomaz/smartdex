@@ -680,12 +680,14 @@ export const COLLECTION_TRACKERS = {
   "pokemon-home": {
     name: "Pokémon HOME",
     accent: "oklch(0.60 0.14 158)",
+    coverPokemonId: 133,
     dex: "national",
     trackForms: true,
   },
   "pokemon-go": {
     name: "Pokémon GO",
     accent: "oklch(0.59 0.15 247)",
+    coverPokemonId: 808,
     dex: "go-released",
     trackForms: false,
   },

@@ -283,6 +283,11 @@ export interface CollectionForm {
 /** Specific PokéAPI varieties owned, keyed by National Pokédex species number. */
 export type OwnedForms = Partial<Record<number, number[]>>;
 
+export interface OwnedPokemon {
+  speciesId: number;
+  formId?: number;
+}
+
 export interface CollectionCatalog {
   species: CollectionSpecies[];
   goReleased: { asOf: string; speciesIds: number[] };

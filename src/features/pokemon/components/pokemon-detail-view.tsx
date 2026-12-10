@@ -4,7 +4,9 @@ import Link from "next/link";
 import { PokemonArtwork } from "@/components/pokemon/pokemon-artwork";
 import { PokeballIcon } from "@/components/pokemon/pokeball-icon";
 import { TypeList } from "@/components/pokemon/type-badge";
+import { collectionCatalog } from "@/features/collection/catalog";
 import { CatchToggle } from "@/features/collection/components/catch-toggle";
+import { OwnershipToggle } from "@/features/collection/components/ownership-toggle";
 import {
   GAMES,
   GENERATIONS,
@@ -44,6 +46,13 @@ export function PokemonDetailView({ game, detail }: { game: GameId; detail: Poke
   const generationLabel = GENERATIONS[vg.generation]?.label ?? `Geração ${vg.generation}`;
   const resolved = resolveEntry(vg.id, detail.slug);
   const entry = resolved?.entry;
+  const regionalForms = collectionCatalog.species.find(({ id }) => id === detail.speciesId)?.forms;
+  const regionalForm =
+    regionalForms &&
+    entry &&
+    entry.forms.filter((form) => regionalForms.some(({ id }) => id === form.id)).length > 1
+      ? regionalForms.find(({ id }) => id === detail.pokemonId)
+      : undefined;
   const dexOrder = vg.pokedexes.map((d) => d.id);
   const neighbors = getNeighbors(vg.id, dexOrder, detail.speciesId);
   const parent = findParent(detail.evolution, detail.speciesId);
@@ -126,6 +135,13 @@ export function PokemonDetailView({ game, detail }: { game: GameId; detail: Poke
           <TypeList types={detail.types} />
           <div className="flex flex-wrap items-center gap-3">
             <CatchToggle game={game} speciesId={detail.speciesId} name={detail.name} />
+            <OwnershipToggle
+              game={game}
+              speciesId={detail.speciesId}
+              name={regionalForm ? `${detail.name} (${regionalForm.label})` : detail.name}
+              formId={regionalForm?.id}
+              className="h-12 px-4 text-base"
+            />
             {entry?.exclusiveTo && isGameId(entry.exclusiveTo) && (
               <span className="rounded-lg bg-secondary px-2.5 py-1 text-sm font-semibold">
                 {entry.exclusiveTo === game

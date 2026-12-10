@@ -14,16 +14,23 @@ const row = "flex w-full items-center gap-3 rounded-xl border bg-card p-2.5 text
 
 export type CollectionListEntry = CollectionSpecies & { form?: CollectionForm };
 
+export function collectionEntryKey(entry: CollectionListEntry): number {
+  return entry.form?.id ?? entry.id;
+}
+
 export function CollectionSpeciesList({
   species,
   tracking,
+  selection,
 }: {
   species: readonly CollectionListEntry[];
   tracking?: {
     caught: ReadonlySet<number>;
     onToggle: (id: number) => void;
+    statusLabel?: string;
     regional?: { owned: OwnedForms; onToggle: (id: number, formId: number) => void };
   };
+  selection?: { ids: ReadonlySet<number>; onToggle: (id: number) => void; disabled?: boolean };
 }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
 
@@ -76,7 +83,7 @@ export function CollectionSpeciesList({
                         <button
                           key={item.id}
                           type="button"
-                          aria-label={`${name} ${item.label} obtido`}
+                          aria-label={`${name} ${item.label} ${tracking.statusLabel ?? "obtido"}`}
                           aria-pressed={checked}
                           onClick={() => regional.onToggle(id, item.id)}
                           className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-left text-sm font-medium outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring"
@@ -105,7 +112,7 @@ export function CollectionSpeciesList({
                         className="min-h-11 justify-start"
                         onClick={() => tracking.onToggle(id)}
                       >
-                        Remover marcação antiga
+                        Remover marcação sem forma
                       </Button>
                     )}
                   </div>
@@ -118,7 +125,7 @@ export function CollectionSpeciesList({
               {tracking ? (
                 <button
                   type="button"
-                  aria-label={`${name} obtido`}
+                  aria-label={`${name} ${tracking.statusLabel ?? "obtido"}`}
                   aria-pressed={caught}
                   onClick={() => tracking.onToggle(id)}
                   className={cn(
@@ -132,6 +139,28 @@ export function CollectionSpeciesList({
                     <Check className="size-5 shrink-0 text-caught" aria-hidden="true" />
                   ) : (
                     <Plus className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  )}
+                </button>
+              ) : selection ? (
+                <button
+                  type="button"
+                  aria-label={`Selecionar ${name}${form ? ` (${form.label})` : ""}`}
+                  aria-pressed={selection.ids.has(form?.id ?? id)}
+                  disabled={selection.disabled}
+                  onClick={() => selection.onToggle(form?.id ?? id)}
+                  className={cn(
+                    row,
+                    "h-full hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring aria-pressed:border-caught aria-pressed:bg-accent",
+                  )}
+                >
+                  {contents}
+                  {selection.ids.has(form?.id ?? id) ? (
+                    <Check className="size-5 shrink-0 text-caught" aria-hidden="true" />
+                  ) : (
+                    <span
+                      className="size-5 shrink-0 rounded-md border border-input"
+                      aria-hidden="true"
+                    />
                   )}
                 </button>
               ) : (

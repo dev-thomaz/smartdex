@@ -44,7 +44,7 @@ describe("PokemonCard", () => {
 
   it("toggles capture directly from the card without navigating", async () => {
     const onToggle = renderCard(false);
-    const button = screen.getByRole("button", { name: "Marcar Eevee como capturado" });
+    const button = screen.getByRole("button", { name: "Registrar Eevee na Pokédex" });
     expect(button.getAttribute("aria-pressed")).toBe("false");
     await userEvent.click(button);
     expect(onToggle).toHaveBeenCalledWith(133);
@@ -52,7 +52,7 @@ describe("PokemonCard", () => {
 
   it("announces the caught state", () => {
     renderCard(true);
-    const button = screen.getByRole("button", { name: "Desmarcar Eevee como capturado" });
+    const button = screen.getByRole("button", { name: "Remover Eevee do registro da Pokédex" });
     expect(button.getAttribute("aria-pressed")).toBe("true");
   });
 });

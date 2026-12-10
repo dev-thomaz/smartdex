@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
-import { officialArtworkUrl } from "@/lib/api/pokeapi/artwork";
+import { officialArtworkUrl, pokemonSpriteUrl } from "@/lib/api/pokeapi/artwork";
 
 interface PokemonArtworkProps {
   pokemonId: number;
@@ -13,6 +13,7 @@ interface PokemonArtworkProps {
   /** `sizes` attribute for responsive images. */
   sizes?: string;
   priority?: boolean;
+  sprite?: boolean;
   className?: string;
 }
 
@@ -23,9 +24,12 @@ export function PokemonArtwork({
   size,
   sizes,
   priority,
+  sprite,
   className,
 }: PokemonArtworkProps) {
   const [failed, setFailed] = useState(false);
+  const [spriteFailed, setSpriteFailed] = useState(false);
+  const useSprite = sprite && !spriteFailed;
   if (failed) {
     return (
       <div
@@ -43,13 +47,13 @@ export function PokemonArtwork({
   }
   return (
     <Image
-      src={officialArtworkUrl(pokemonId)}
+      src={useSprite ? pokemonSpriteUrl(pokemonId) : officialArtworkUrl(pokemonId)}
       alt={name}
       width={size}
       height={size}
       sizes={sizes ?? `${size}px`}
       priority={priority}
-      onError={() => setFailed(true)}
+      onError={() => (useSprite ? setSpriteFailed(true) : setFailed(true))}
       className={cn("object-contain", className)}
     />
   );

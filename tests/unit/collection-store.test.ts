@@ -33,24 +33,33 @@ describe("collection persistence", () => {
       caught: [89],
       updatedAt: "2026-12-09",
     });
+    await legacy.put("collections", {
+      gameId: "firered",
+      caught: [1, 2, 3],
+      updatedAt: "2026-12-09",
+    });
     legacy.close();
 
     await store().hydrate();
     expect(store().caught["pokemon-home"]).toEqual(new Set([89]));
+    expect(store().owned.firered).toEqual(new Set());
+    expect(store().caught.firered).toEqual(new Set([1, 2, 3]));
+    expect(store().owned["pokemon-home"]).toEqual(new Set([89]));
     expect(store().forms["pokemon-home"]).toEqual({});
-    expect(await readAllCollections()).toMatchObject([
-      { gameId: "pokemon-home", caught: [89], forms: {} },
-    ]);
+    expect(
+      (await readAllCollections()).find(({ gameId }) => gameId === "pokemon-home"),
+    ).toMatchObject({ gameId: "pokemon-home", caught: [89], owned: [89], forms: {} });
 
-    await store().toggleForm("pokemon-home", 89, 10113);
-    await store().toggleForm("pokemon-home", 89, 89);
+    await store().toggleOwned("pokemon-home", 89, 10113);
+    await store().toggleOwned("pokemon-home", 89, 89);
     await reopen();
     expect(store().caught["pokemon-home"]).toEqual(new Set([89]));
     expect(store().forms["pokemon-home"]).toEqual({ 89: [10113, 89] });
-    await store().toggleForm("pokemon-home", 89, 89);
+    await store().toggleOwned("pokemon-home", 89, 89);
+    expect(store().owned["pokemon-home"]).toEqual(new Set([89]));
+    await store().toggleOwned("pokemon-home", 89, 10113);
+    expect(store().owned["pokemon-home"]).toEqual(new Set());
     expect(store().caught["pokemon-home"]).toEqual(new Set([89]));
-    await store().toggleForm("pokemon-home", 89, 10113);
-    expect(store().caught["pokemon-home"]).toEqual(new Set());
   });
 
   it("persists caught species across reloads", async () => {
@@ -83,6 +92,37 @@ describe("collection persistence", () => {
     await store().setCaught("sword", 2, true);
     const stored = await readAllCollections();
     expect(stored.find((c) => c.gameId === "sword")?.caught.sort()).toEqual([1, 2]);
+  });
+});
+
+describe("Living Dex transfers", () => {
+  it("moves ownership as a batch, preserves origin records and retains exact forms after reload", async () => {
+    await store().toggleOwned("pokemon-home", 89, 89);
+    await store().toggleOwned("pokemon-home", 89, 10113);
+    await store().toggleOwned("pokemon-home", 1);
+    await store().transferOwned("pokemon-home", "lets-go-pikachu", [
+      { speciesId: 89, formId: 10113 },
+      { speciesId: 1 },
+    ]);
+    await reopen();
+    expect(store().caught["pokemon-home"]).toEqual(new Set([89, 1]));
+    expect(store().owned["pokemon-home"]).toEqual(new Set([89]));
+    expect(store().forms["pokemon-home"]).toEqual({ 89: [89] });
+    expect(store().caught["lets-go-pikachu"]).toEqual(new Set([89, 1]));
+    expect(store().owned["lets-go-pikachu"]).toEqual(new Set([89, 1]));
+    expect(store().forms["lets-go-pikachu"]).toEqual({ 89: [10113] });
+  });
+
+  it("leaves both collections intact when a later item in a batch is unavailable", async () => {
+    await store().toggleOwned("firered", 1);
+    await store().setCaught("firered", 2, true);
+    await expect(
+      store().transferOwned("firered", "leafgreen", [{ speciesId: 1 }, { speciesId: 2 }]),
+    ).rejects.toThrow("A posse");
+    await reopen();
+    expect(store().owned.firered).toEqual(new Set([1]));
+    expect(store().caught.firered).toEqual(new Set([1, 2]));
+    expect(store().owned.leafgreen).toBeUndefined();
   });
 });
 

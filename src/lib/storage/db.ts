@@ -5,18 +5,21 @@
  * structural change; never edit an existing branch.
  *   v1: `collections` (keyPath gameId) and `preferences` (out-of-line keys).
  *   v2: `collections` may also store registered forms by species.
+ *   v3: `collections` separate Pokédex registration from current ownership.
  */
 
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { isTrackerId } from "@/features/games/config";
 import type { OwnedForms } from "@/types/domain";
 
 export const DB_NAME = "smartdex";
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export interface StoredCollection {
   gameId: string;
   /** National Pokédex numbers (species ids) marked as caught. */
   caught: number[];
+  owned?: number[];
   forms?: OwnedForms;
   updatedAt: string;
 }
@@ -47,6 +50,12 @@ export function getDB(): Promise<IDBPDatabase<SmartDexDB>> {
           await cursor.update({ ...cursor.value, forms: cursor.value.forms ?? {} });
         }
       }
+      if (oldVersion > 0 && oldVersion < 3) {
+        for await (const cursor of transaction.objectStore("collections")) {
+          const entry = cursor.value;
+          await cursor.update({ ...entry, owned: isTrackerId(entry.gameId) ? entry.caught : [] });
+        }
+      }
     },
   }).catch((error: unknown) => {
     dbPromise = null;
@@ -73,10 +82,22 @@ export async function writeCollection(collection: StoredCollection): Promise<voi
   await db.put("collections", collection);
 }
 
-export async function writeCollections(collections: StoredCollection[]): Promise<void> {
+/** Read and update the affected collections in one IndexedDB transaction. */
+export async function updateCollections<T extends StoredCollection>(
+  keys: readonly string[],
+  update: (collections: (StoredCollection | undefined)[]) => T[],
+): Promise<T[]> {
   const db = await getDB();
   const tx = db.transaction("collections", "readwrite");
-  await Promise.all([...collections.map((c) => tx.store.put(c)), tx.done]);
+  try {
+    const current = await Promise.all(keys.map((key) => tx.store.get(key)));
+    const collections = update(current);
+    await Promise.all([...collections.map((c) => tx.store.put(c)), tx.done]);
+    return collections;
+  } catch (error) {
+    await tx.done.catch(() => undefined);
+    throw error;
+  }
 }
 
 export async function readPreference<T>(key: string): Promise<T | undefined> {

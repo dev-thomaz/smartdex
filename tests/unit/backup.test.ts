@@ -13,9 +13,11 @@ describe("createBackup", () => {
     });
     expect(backup).toEqual({
       app: "smartdex",
-      schemaVersion: 2,
+      schemaVersion: 3,
       exportedAt: "2026-11-04T12:00:00.000Z",
-      collections: { sword: { caught: [810, 813], updatedAt: "2026-11-01T00:00:00.000Z" } },
+      collections: {
+        sword: { caught: [810, 813], owned: [], updatedAt: "2026-11-01T00:00:00.000Z" },
+      },
       preferences: { lastGame: "sword", theme: "dark" },
     });
     expect(backupFileName(now)).toBe("smartdex-backup-2026-11-04.json");
@@ -27,7 +29,7 @@ describe("parseBackup", () => {
     const text = JSON.stringify(
       createBackup({
         collections: {
-          shield: { caught: [1, 2], updatedAt: "x" },
+          shield: { caught: [1, 2], owned: [2], updatedAt: "x" },
           "pokemon-home": { caught: [1025, 89], forms: { 89: [10113, 89, 89] }, updatedAt: "x" },
           "pokemon-go": { caught: [132], updatedAt: "x" },
         },
@@ -37,15 +39,43 @@ describe("parseBackup", () => {
     const result = parseBackup(text);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.backup.collections.shield?.caught).toEqual([1, 2]);
+      expect(result.backup.collections.shield).toEqual({
+        caught: [1, 2],
+        owned: [2],
+        updatedAt: "x",
+      });
       expect(result.backup.collections["pokemon-home"]).toEqual({
         caught: [89, 1025],
+        owned: [89, 1025],
         forms: { 89: [89, 10113] },
         updatedAt: "x",
       });
       expect(result.backup.collections["pokemon-go"]?.caught).toEqual([132]);
       expect(result.backup.ignoredGames).toEqual([]);
     }
+  });
+
+  it("keeps old game registrations separate and restores a HOME inventory from v2", () => {
+    const result = parseBackup(
+      JSON.stringify({
+        app: "smartdex",
+        schemaVersion: 2,
+        exportedAt: "2026-12-01",
+        collections: {
+          firered: { caught: [1, 2, 3] },
+          "pokemon-home": { caught: [89], forms: { 89: [10113] } },
+        },
+      }),
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      backup: {
+        collections: {
+          firered: { caught: [1, 2, 3], owned: [] },
+          "pokemon-home": { caught: [89], owned: [89], forms: { 89: [10113] } },
+        },
+      },
+    });
   });
 
   it("rejects invalid JSON and files from other apps", () => {

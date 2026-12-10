@@ -8,6 +8,7 @@ import {
   VERSION_GROUPS,
   type CollectionId,
 } from "@/features/games/config";
+import { getLibraryGame } from "@/features/library/library";
 import { getCatalog } from "@/features/pokedex/catalog";
 import { ALL_DEX, inDex } from "@/features/pokedex/filters";
 
@@ -30,20 +31,33 @@ export function getComparisonCatalogs(): Record<CollectionId, ComparisonCatalog>
       const formIds = entries.flatMap((entry) =>
         entry.hasLearnset && regionalSpecies.has(entry.id) ? entry.forms.map(({ id }) => id) : [],
       );
-      return [group.id, { speciesIds, dexes, formIds } satisfies ComparisonCatalog];
+      return [group.id, { speciesIds, dexes, formIds }] as const;
     }),
   );
 
   return Object.fromEntries(
     COLLECTION_IDS.map((id) => {
-      if (!isTrackerId(id)) return [id, byVersionGroup[getGameVersionGroup(id).id]];
+      if (!isTrackerId(id)) {
+        return [
+          id,
+          {
+            ...byVersionGroup[getGameVersionGroup(id).id],
+            coverPokemonId: getLibraryGame(id)?.coverPokemonId ?? null,
+          } satisfies ComparisonCatalog,
+        ];
+      }
       const tracker = COLLECTION_TRACKERS[id];
-      const speciesIds = getTrackerDex(id).species.map((entry) => entry.id);
+      const { species } = getTrackerDex(id);
+      const speciesIds = species.map((entry) => entry.id);
       return [
         id,
         {
+          coverPokemonId: tracker.coverPokemonId,
           speciesIds,
           dexes: [{ id: tracker.dex, speciesIds }],
+          ...(tracker.trackForms && {
+            formIds: species.flatMap(({ forms }) => forms?.map((form) => form.id) ?? []),
+          }),
         } satisfies ComparisonCatalog,
       ];
     }),

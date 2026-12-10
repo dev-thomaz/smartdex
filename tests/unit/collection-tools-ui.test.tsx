@@ -2,6 +2,7 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
+import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { collectionCatalog, getTrackerDex } from "@/features/collection/catalog";
@@ -11,10 +12,18 @@ import { TrackerView } from "@/features/collection/components/tracker-view";
 import { closeDB } from "@/lib/storage/db";
 import { resetCollectionStore, useCollectionStore } from "@/stores/collection-store";
 
-vi.mock("next/image", () => ({ default: () => <span /> }));
+vi.mock("next/image", () => ({
+  default: ({ src, alt }: { src: string; alt: string }) => createElement("img", { src, alt }),
+}));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams("destino=firered"),
 }));
+
+// The Select scrolls its active option into view, an API jsdom lacks.
+Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+  configurable: true,
+  value: vi.fn(),
+});
 
 beforeEach(async () => {
   await closeDB();
@@ -23,6 +32,23 @@ beforeEach(async () => {
   await useCollectionStore.getState().hydrate();
 });
 afterEach(cleanup);
+
+type User = ReturnType<typeof userEvent.setup>;
+
+function gameSelector(name: RegExp) {
+  return screen.getByRole<HTMLButtonElement>("combobox", { name });
+}
+
+async function openGameOptions(user: User, name: RegExp) {
+  gameSelector(name).focus();
+  await user.keyboard("{Enter}");
+  return within(await screen.findByRole("listbox"));
+}
+
+async function chooseGame(user: User, selector: RegExp, name: string) {
+  const list = await openGameOptions(user, selector);
+  await user.click(list.getByRole("option", { name }));
+}
 
 describe("collection tools", () => {
   it("saves HOME species separately and filters GO to the released roster", async () => {
@@ -55,7 +81,7 @@ describe("collection tools", () => {
     const user = userEvent.setup();
     await useCollectionStore.getState().importCollections(
       {
-        "lets-go-pikachu": { caught: [109, 1, 808], updatedAt: "" },
+        "lets-go-pikachu": { caught: [109, 1, 808], owned: [109, 1, 808], updatedAt: "" },
         firered: { caught: [1], updatedAt: "" },
         "pokemon-home": { caught: [252, 1025], updatedAt: "" },
       },
@@ -65,20 +91,22 @@ describe("collection tools", () => {
       <ComparisonView species={collectionCatalog.species} catalogs={getComparisonCatalogs()} />,
     );
 
-    const destination = screen.getByRole<HTMLSelectElement>("combobox", { name: /Destino/ });
-    expect(destination.value).toBe("firered");
-    expect(new Set([...destination.options].map((option) => option.value))).toEqual(
-      new Set(["", "firered", "lets-go-pikachu", "pokemon-home"]),
+    const destination = gameSelector(/Destino/);
+    expect(within(destination).getByText("Pokémon FireRed")).toBeTruthy();
+    expect(within(destination).getByAltText("").getAttribute("src")).toContain("/6.png");
+    const destinations = await openGameOptions(user, /Destino/);
+    expect(destinations.getAllByRole("option").map((option) => option.textContent)).toEqual(
+      expect.arrayContaining(["Pokémon FireRed", "Pokémon Let's Go, Pikachu!", "Pokémon HOME"]),
     );
-    const source = screen.getByRole("combobox", { name: /Origem/ });
-    expect(
-      new Set(
-        within(source)
-          .getAllByRole<HTMLOptionElement>("option")
-          .map((option) => option.value),
-      ),
-    ).toEqual(new Set(["", "lets-go-pikachu", "pokemon-home"]));
-    await user.selectOptions(source, "lets-go-pikachu");
+    expect(destinations.getAllByRole("option")).toHaveLength(4);
+    await user.keyboard("{Escape}");
+
+    const sources = await openGameOptions(user, /Origem/);
+    expect(sources.getAllByRole("option")).toHaveLength(2);
+    const pikachu = sources.getByRole("option", { name: "Pokémon Let's Go, Pikachu!" });
+    expect(within(pikachu).getByAltText("").getAttribute("src")).toContain("/25.png");
+    await user.click(pikachu);
+    expect(within(gameSelector(/Origem/)).getByText("Pokémon Let's Go, Pikachu!")).toBeTruthy();
     expect(screen.getByText("Koffing")).toBeTruthy();
     expect(screen.queryByText("Bulbasaur")).toBeNull();
     expect(screen.queryByText("Meltan")).toBeNull();
@@ -86,7 +114,7 @@ describe("collection tools", () => {
     await act(() => useCollectionStore.getState().setCaught("firered", 109, true));
     expect(screen.getByText("Nenhum Pokémon da origem está faltando no destino.")).toBeTruthy();
 
-    await user.selectOptions(source, "pokemon-home");
+    await chooseGame(user, /Origem/, "Pokémon HOME");
     const dexes = within(screen.getByRole("group", { name: "Pokédex do destino" }));
     expect(dexes.getByRole("button", { name: /Kanto/, pressed: true })).toBeTruthy();
     expect(screen.queryByText("Treecko")).toBeNull();
@@ -94,38 +122,41 @@ describe("collection tools", () => {
     expect(dexes.getByRole("button", { name: /Nacional/, pressed: true })).toBeTruthy();
     expect(screen.getByText("Treecko")).toBeTruthy();
 
-    await user.selectOptions(destination, "lets-go-pikachu");
+    await chooseGame(user, /Destino/, "Pokémon Let's Go, Pikachu!");
+    const changedSources = await openGameOptions(user, /Origem/);
+    expect(changedSources.queryByRole("option", { name: "Pokémon Let's Go, Pikachu!" })).toBeNull();
+    await user.click(changedSources.getByRole("option", { name: "Limpar seleção" }));
     expect(
-      within(source)
-        .getAllByRole<HTMLOptionElement>("option")
-        .map((option) => option.value),
-    ).not.toContain("lets-go-pikachu");
+      within(gameSelector(/Origem/)).getByText("Selecione uma coleção com progresso"),
+    ).toBeTruthy();
   });
 
   it("leaves an unplayed destination from the link unselected and explains the progress rule", async () => {
+    const user = userEvent.setup();
     await useCollectionStore.getState().setCaught("pokemon-go", 132, true);
     render(
       <ComparisonView species={collectionCatalog.species} catalogs={getComparisonCatalogs()} />,
     );
 
-    const destination = screen.getByRole<HTMLSelectElement>("combobox", { name: /Destino/ });
-    expect(destination.value).toBe("");
-    expect([...destination.options].map((option) => option.value)).toEqual(["", "pokemon-go"]);
+    expect(within(gameSelector(/Destino/)).getByText("Selecione um jogo ou coleção")).toBeTruthy();
     expect(
       screen.getByText(/apenas jogos e coleções com pelo menos um Pokémon obtido/i),
     ).toBeTruthy();
-    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: /Origem/ }).disabled).toBe(true);
+    expect(gameSelector(/Origem/).disabled).toBe(true);
+    const destinations = await openGameOptions(user, /Destino/);
+    expect(destinations.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Pokémon GO",
+    ]);
+    await user.keyboard("{Escape}");
 
     await act(() => useCollectionStore.getState().setCaught("firered", 1, true));
-    expect(destination.value).toBe("firered");
-    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: /Origem/ }).disabled).toBe(
-      false,
-    );
+    expect(within(gameSelector(/Destino/)).getByText("Pokémon FireRed")).toBeTruthy();
+    expect(gameSelector(/Origem/).disabled).toBe(false);
   });
 
   it("records Muk's forms separately and uses the selected destination dex for exact matches", async () => {
     const user = userEvent.setup();
-    await useCollectionStore.getState().setCaught("pokemon-home", 89, true);
+    await useCollectionStore.getState().toggleOwned("pokemon-home", 89);
     await useCollectionStore.getState().setCaught("brilliant-diamond", 393, true);
     const home = render(<TrackerView id="pokemon-home" {...getTrackerDex("pokemon-home")} />);
     await user.type(screen.getByRole("searchbox"), "Muk de Alola");
@@ -140,11 +171,8 @@ describe("collection tools", () => {
     render(
       <ComparisonView species={collectionCatalog.species} catalogs={getComparisonCatalogs()} />,
     );
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: /Destino/ }),
-      "brilliant-diamond",
-    );
-    await user.selectOptions(screen.getByRole("combobox", { name: /Origem/ }), "pokemon-home");
+    await chooseGame(user, /Destino/, "Pokémon Brilliant Diamond");
+    await chooseGame(user, /Origem/, "Pokémon HOME");
     expect(screen.queryByText("Muk")).toBeNull();
     await user.click(
       within(screen.getByRole("group", { name: "Pokédex do destino" })).getByRole("button", {
@@ -156,5 +184,43 @@ describe("collection tools", () => {
     expect(within(unconfirmed).queryByText("Forma padrão")).toBeNull();
     expect(screen.getByText("1 Pokémon encontrado")).toBeTruthy();
     expect(screen.getByText("Forma padrão")).toBeTruthy();
+  });
+
+  it("edits possession in the comparison and transfers only the Pokémon left in the selection", async () => {
+    const user = userEvent.setup();
+    await useCollectionStore.getState().importCollections(
+      {
+        leafgreen: { caught: [1, 2, 3], owned: [2, 3], updatedAt: "" },
+        firered: { caught: [4], owned: [4], updatedAt: "" },
+      },
+      "merge",
+    );
+    render(
+      <ComparisonView species={collectionCatalog.species} catalogs={getComparisonCatalogs()} />,
+    );
+    await chooseGame(user, /Origem/, "Pokémon LeafGreen");
+
+    expect(screen.queryByRole("button", { name: "Selecionar Bulbasaur" })).toBeNull();
+    await user.click(screen.getByText("Editar Tenho agora · Origem"));
+    await user.click(
+      await screen.findByRole("button", { name: "Bulbasaur na coleção", pressed: false }),
+    );
+    expect(await screen.findByRole("button", { name: "Selecionar Bulbasaur" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Selecionar todos" }));
+    expect(screen.getByRole("region", { name: "Selecionados (3)" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("region", { name: /Selecionados/ })).toBeNull();
+    expect(useCollectionStore.getState().owned.firered).toEqual(new Set([4]));
+
+    await user.click(screen.getByRole("button", { name: "Selecionar todos" }));
+    await user.click(screen.getByRole("button", { name: "Remover Bulbasaur da seleção" }));
+    expect(screen.getByRole("region", { name: "Selecionados (2)" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Transferir" }));
+    await screen.findByText("1 Pokémon encontrado");
+    expect(useCollectionStore.getState().owned.leafgreen).toEqual(new Set([1]));
+    expect(useCollectionStore.getState().caught.leafgreen).toEqual(new Set([1, 2, 3]));
+    expect(useCollectionStore.getState().owned.firered).toEqual(new Set([4, 2, 3]));
+    expect(useCollectionStore.getState().caught.firered).toEqual(new Set([4, 2, 3]));
   });
 });
