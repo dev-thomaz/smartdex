@@ -12,7 +12,7 @@ import {
   POKEMON_HOME_ID,
   type CollectionId,
 } from "@/features/games/config";
-import { useCollectionStore, useOwnedSet } from "@/stores/collection-store";
+import { TransferConflict, useCollectionStore } from "@/stores/collection-store";
 
 import type { ComparisonMatch } from "../comparison";
 import { hasTransferDuplicate } from "../forms";
@@ -32,30 +32,34 @@ export function ComparisonTransfer({
   const [viaHome, setViaHome] = useState(false);
   const transfer = useCollectionStore((state) => state.transferOwned);
   const setOwned = useCollectionStore((state) => state.setOwned);
-  const homeOwned = useOwnedSet(POKEMON_HOME_ID);
-  const homeForms = useCollectionStore((state) => state.forms[POKEMON_HOME_ID]);
+  const owned = useCollectionStore((state) => state.owned);
+  const forms = useCollectionStore((state) => state.forms);
   const canUseHome = canTransferViaHome(source, destination);
   const transferDestination = viaHome ? POKEMON_HOME_ID : destination;
-  const homeDuplicates = candidates
-    .filter(({ id, form }) => hasTransferDuplicate(homeOwned.has(id), homeForms?.[id], form?.id))
-    .map(collectionEntryKey);
-  const alreadyInHome = new Set(viaHome ? homeDuplicates : []);
+  const duplicates = findDuplicates(transferDestination);
   const selectable = candidates.filter(
-    (entry) => entry.available && entry.compatible && !alreadyInHome.has(collectionEntryKey(entry)),
+    (entry) => entry.available && entry.compatible && !duplicates.has(collectionEntryKey(entry)),
   );
   const selected = selectable.filter((entry) => selection.has(collectionEntryKey(entry)));
   const selectedIds = new Set(selected.map(collectionEntryKey));
   const matches = new Map(candidates.map((entry) => [collectionEntryKey(entry), entry]));
 
+  function findDuplicates(target: CollectionId) {
+    const targetOwned = owned[target];
+    const targetForms = forms[target];
+    return new Set(
+      candidates
+        .filter(({ id, form }) =>
+          hasTransferDuplicate(targetOwned?.has(id) ?? false, targetForms?.[id], form?.id),
+        )
+        .map(collectionEntryKey),
+    );
+  }
+
   function changeTransferRoute(throughHome: boolean) {
+    const nextDuplicates = findDuplicates(throughHome ? POKEMON_HOME_ID : destination);
     setViaHome(throughHome);
-    if (throughHome) {
-      setSelection((current) => {
-        const next = new Set(current);
-        for (const id of homeDuplicates) next.delete(id);
-        return next;
-      });
-    }
+    setSelection((current) => new Set([...current].filter((id) => !nextDuplicates.has(id))));
   }
 
   function toggle(id: number) {
@@ -95,6 +99,18 @@ export function ComparisonTransfer({
         viaHome ? `${count} para o Pokémon HOME no SmartDex.` : `${count} no SmartDex.`,
       );
     } catch (error) {
+      if (error instanceof TransferConflict) {
+        const entry = matches.get(error.pokemon.formId ?? error.pokemon.speciesId);
+        if (entry) {
+          const name = entry.form ? `${entry.name} (${entry.form.label})` : entry.name;
+          toast.error(
+            error.reason === "destination-duplicate"
+              ? `${name} já consta na coleção de ${getCollectionLabel(transferDestination).name}. Revise a seleção.`
+              : `${name} ficou indisponível na origem. Revise a seleção.`,
+          );
+          return;
+        }
+      }
       toast.error(
         error instanceof Error ? error.message : "Não foi possível registrar a transferência.",
       );
@@ -142,7 +158,13 @@ export function ComparisonTransfer({
         selection={{
           ids: selectedIds,
           matches,
-          alreadyInHome,
+          duplicates: {
+            ids: duplicates,
+            label:
+              transferDestination === POKEMON_HOME_ID
+                ? "Já está no Pokémon HOME"
+                : "Já está na Living Dex do destino",
+          },
           onToggle: toggle,
           onToggleAvailable: toggleAvailable,
           disabled: busy,

@@ -35,7 +35,7 @@ export function CollectionSpeciesList({
   selection?: {
     ids: ReadonlySet<number>;
     matches: ReadonlyMap<number, ComparisonMatch>;
-    alreadyInHome: ReadonlySet<number>;
+    duplicates: { ids: ReadonlySet<number>; label: string };
     onToggle: (id: number) => void;
     onToggleAvailable: (match: ComparisonMatch) => void;
     disabled?: boolean;
@@ -55,7 +55,7 @@ export function CollectionSpeciesList({
         {species.slice(0, limit).map(({ id, name, artId, form, forms }) => {
           const key = form?.id ?? id;
           const match = selection?.matches.get(key);
-          const alreadyInHome = selection?.alreadyInHome.has(key);
+          const duplicate = selection?.duplicates.ids.has(key) ? selection.duplicates.label : null;
           const regional = tracking?.regional;
           const caught = tracking?.caught.has(id) ?? false;
           const owned =
@@ -80,9 +80,7 @@ export function CollectionSpeciesList({
                     Forma sem registro no destino
                   </span>
                 )}
-                {alreadyInHome && (
-                  <span className="text-xs text-muted-foreground">Já está no Pokémon HOME</span>
-                )}
+                {duplicate && <span className="text-xs text-muted-foreground">{duplicate}</span>}
               </span>
             </>
           );
@@ -162,7 +160,7 @@ export function CollectionSpeciesList({
                   aria-label={`Selecionar ${displayName}`}
                   aria-pressed={selected}
                   disabled={
-                    selection.disabled || !match.available || !match.compatible || alreadyInHome
+                    selection.disabled || !match.available || !match.compatible || !!duplicate
                   }
                   onClick={() => selection.onToggle(key)}
                   className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring enabled:hover:bg-accent disabled:opacity-65"

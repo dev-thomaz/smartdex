@@ -94,7 +94,14 @@ function setOwnership(
   if (present) setRegistration(record, speciesId, true);
 }
 
-class TransferConflict extends Error {}
+export class TransferConflict extends Error {
+  constructor(
+    readonly pokemon: OwnedPokemon,
+    readonly reason: "source-unavailable" | "destination-duplicate",
+  ) {
+    super("A posse de um Pokémon mudou. Revise os selecionados e tente novamente.");
+  }
+}
 
 export const useCollectionStore = create<CollectionState>()((set, get) => {
   function apply(records: CollectionRecord[]) {
@@ -122,11 +129,16 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
   ) {
     await get().hydrate();
     const updatedAt = new Date().toISOString();
-    const update = (current: (StoredCollection | undefined)[]) =>
-      change(ids.map((id, index) => readRecord(id, current[index]))).map((record) => ({
-        ...record,
-        updatedAt,
-      }));
+    const readRecords = (current: (StoredCollection | undefined)[]) =>
+      ids.map((id, index) => readRecord(id, current[index]));
+    const update = (current: (StoredCollection | undefined)[]) => {
+      try {
+        return change(readRecords(current)).map((record) => ({ ...record, updatedAt }));
+      } catch (error) {
+        if (error instanceof TransferConflict) apply(readRecords(current));
+        throw error;
+      }
+    };
     try {
       const records = await updateCollections(ids, update);
       apply(records);
@@ -234,16 +246,13 @@ export const useCollectionStore = create<CollectionState>()((set, get) => {
           const sourceForms = from.forms[item.speciesId];
           const destinationForms = to.forms[item.speciesId];
           const hasSource = sourceForms?.length
-            ? hasOwned(from, item)
+            ? item.formId !== undefined && hasOwned(from, item)
             : from.owned.includes(item.speciesId);
+          if (!hasSource) throw new TransferConflict(item, "source-unavailable");
           if (
-            !hasSource ||
-            (item.formId === undefined && sourceForms?.length) ||
             hasTransferDuplicate(to.owned.includes(item.speciesId), destinationForms, item.formId)
           ) {
-            throw new TransferConflict(
-              "A posse de um Pokémon mudou. Revise os selecionados e tente novamente.",
-            );
+            throw new TransferConflict(item, "destination-duplicate");
           }
           setOwnership(from, item, false);
           setOwnership(to, item, true);

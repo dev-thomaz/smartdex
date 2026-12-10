@@ -351,4 +351,29 @@ describe("collection tools", () => {
     expect(store().owned.sword).toEqual(new Set([403]));
     expect(store().owned["pokemon-home"]).toEqual(new Set([403, 405]));
   });
+
+  it("transfers HOME Pokémon even if another result already belongs to the destination Living Dex", async () => {
+    const user = userEvent.setup();
+    const store = useCollectionStore.getState;
+    await store().importCollections(
+      {
+        "pokemon-home": { caught: [403, 405], updatedAt: "" },
+        "brilliant-diamond": { caught: [387], owned: [387, 405], updatedAt: "" },
+      },
+      "merge",
+    );
+    render(
+      <ComparisonView species={collectionCatalog.species} catalogs={getComparisonCatalogs()} />,
+    );
+    await chooseGame(user, /Destino/, "Pokémon Brilliant Diamond");
+    await chooseGame(user, /Origem/, "Pokémon HOME");
+    await user.click(screen.getByRole("button", { name: "Selecionar todos" }));
+    expect(screen.getByRole("region", { name: "Selecionados (1)" })).toBeTruthy();
+    expect(screen.getByText("Já está na Living Dex do destino")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Transferir" }));
+    await screen.findByText("1 Pokémon encontrado");
+    expect(store().owned["pokemon-home"]).toEqual(new Set([405]));
+    expect(store().caught["brilliant-diamond"]).toEqual(new Set([387, 403]));
+    expect(store().owned["brilliant-diamond"]).toEqual(new Set([387, 405, 403]));
+  });
 });

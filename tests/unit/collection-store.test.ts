@@ -2,7 +2,13 @@ import { IDBFactory } from "fake-indexeddb";
 import { openDB } from "idb";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { closeDB, DB_NAME, readAllCollections, type SmartDexDB } from "@/lib/storage/db";
+import {
+  closeDB,
+  DB_NAME,
+  readAllCollections,
+  writeCollection,
+  type SmartDexDB,
+} from "@/lib/storage/db";
 import { resetCollectionStore, useCollectionStore } from "@/stores/collection-store";
 
 const store = () => useCollectionStore.getState();
@@ -125,6 +131,31 @@ describe("Living Dex transfers", () => {
     expect(store().owned.firered).toEqual(new Set([1]));
     expect(store().caught.firered).toEqual(new Set([1, 2]));
     expect(store().owned.leafgreen).toBeUndefined();
+  });
+
+  it("identifies a duplicate from another tab and reloads ownership without applying part of the batch", async () => {
+    await store().setCaught("pokemon-home", 403, true);
+    await store().setCaught("pokemon-home", 405, true);
+    await store().setCaught("brilliant-diamond", 387, true);
+    await writeCollection({
+      gameId: "brilliant-diamond",
+      caught: [387],
+      owned: [387, 405],
+      updatedAt: "2026-12-10",
+    });
+
+    await expect(
+      store().transferOwned("pokemon-home", "brilliant-diamond", [
+        { speciesId: 403 },
+        { speciesId: 405 },
+      ]),
+    ).rejects.toMatchObject({ reason: "destination-duplicate", pokemon: { speciesId: 405 } });
+    expect(store().owned["brilliant-diamond"]).toEqual(new Set([387, 405]));
+    expect(store().owned["pokemon-home"]).toEqual(new Set([403, 405]));
+    await store().transferOwned("pokemon-home", "brilliant-diamond", [{ speciesId: 403 }]);
+    await reopen();
+    expect(store().caught["brilliant-diamond"]).toEqual(new Set([387, 403]));
+    expect(store().owned["pokemon-home"]).toEqual(new Set([405]));
   });
 });
 
