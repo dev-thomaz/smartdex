@@ -11,20 +11,23 @@
 import { z } from "zod";
 
 import { isCollectionId, type CollectionId } from "@/features/games/config";
+import type { OwnedForms } from "@/types/domain";
+import { mergeOwnedForms } from "./forms";
 
 export const BACKUP_APP_ID = "smartdex";
-export const BACKUP_SCHEMA_VERSION = 1;
+export const BACKUP_SCHEMA_VERSION = 2;
 
 const speciesIdSchema = z.number().int().positive().max(100_000);
 
 const collectionSchema = z.object({
   caught: z.array(speciesIdSchema).max(10_000),
+  forms: z.record(z.string().regex(/^[1-9]\d{0,5}$/), z.array(speciesIdSchema).max(500)).optional(),
   updatedAt: z.string().optional(),
 });
 
-const backupV1Schema = z.object({
+const backupSchema = z.object({
   app: z.literal(BACKUP_APP_ID),
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(BACKUP_SCHEMA_VERSION),
   exportedAt: z.string(),
   collections: z.record(z.string(), collectionSchema),
   preferences: z
@@ -35,17 +38,17 @@ const backupV1Schema = z.object({
     .optional(),
 });
 
-export type BackupV1 = z.infer<typeof backupV1Schema>;
-export type Backup = BackupV1;
+export type Backup = z.infer<typeof backupSchema>;
 
 export interface BackupCollection {
   caught: number[];
+  forms?: OwnedForms;
   updatedAt: string;
 }
 
 export interface ParsedBackup {
   collections: Partial<Record<CollectionId, BackupCollection>>;
-  preferences: BackupV1["preferences"];
+  preferences: Backup["preferences"];
   exportedAt: string;
   /** Game ids present in the file but unknown to this version of the app. */
   ignoredGames: string[];
@@ -55,14 +58,17 @@ export type ParseResult = { ok: true; backup: ParsedBackup } | { ok: false; erro
 
 export function createBackup(input: {
   collections: Partial<Record<CollectionId, BackupCollection>>;
-  preferences?: BackupV1["preferences"];
+  preferences?: Backup["preferences"];
   now?: Date;
 }): Backup {
-  const collections: BackupV1["collections"] = {};
+  const collections: Backup["collections"] = {};
   for (const [gameId, collection] of Object.entries(input.collections)) {
     if (!collection) continue;
+    const caught = new Set(collection.caught);
+    const forms = mergeOwnedForms({}, collection.forms ?? {}, caught);
     collections[gameId] = {
-      caught: [...new Set(collection.caught)].sort((a, b) => a - b),
+      caught: [...caught].sort((a, b) => a - b),
+      ...(Object.keys(forms).length > 0 && { forms }),
       updatedAt: collection.updatedAt,
     };
   }
@@ -77,7 +83,14 @@ export function createBackup(input: {
 
 /** Upgrades any supported older format to the current one. */
 function migrateBackup(data: unknown): unknown {
-  // Only v1 exists today. Future: if (version === 1) data = v1ToV2(data).
+  if (
+    typeof data === "object" &&
+    data !== null &&
+    "schemaVersion" in data &&
+    data.schemaVersion === 1
+  ) {
+    return { ...data, schemaVersion: 2 };
+  }
   return data;
 }
 
@@ -105,7 +118,7 @@ export function parseBackup(text: string): ParseResult {
     };
   }
 
-  const result = backupV1Schema.safeParse(migrateBackup(json));
+  const result = backupSchema.safeParse(migrateBackup(json));
   if (!result.success) {
     const issue = result.error.issues[0];
     const where = issue?.path.length ? ` (campo ${issue.path.join(".")})` : "";
@@ -119,8 +132,11 @@ export function parseBackup(text: string): ParseResult {
       ignoredGames.push(gameId);
       continue;
     }
+    const caught = new Set(collection.caught);
+    const forms = mergeOwnedForms({}, collection.forms ?? {}, caught);
     collections[gameId] = {
-      caught: [...new Set(collection.caught)].sort((a, b) => a - b),
+      caught: [...caught].sort((a, b) => a - b),
+      ...(Object.keys(forms).length > 0 && { forms }),
       updatedAt: collection.updatedAt ?? result.data.exportedAt,
     };
   }

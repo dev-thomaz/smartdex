@@ -271,7 +271,17 @@ export interface CollectionSpecies {
   slug: string;
   name: string;
   artId: number;
+  forms?: CollectionForm[];
 }
+
+export interface CollectionForm {
+  id: number;
+  slug: string;
+  label: string;
+}
+
+/** Specific PokéAPI varieties owned, keyed by National Pokédex species number. */
+export type OwnedForms = Partial<Record<number, number[]>>;
 
 export interface CollectionCatalog {
   species: CollectionSpecies[];

@@ -681,11 +681,13 @@ export const COLLECTION_TRACKERS = {
     name: "Pokémon HOME",
     accent: "oklch(0.60 0.14 158)",
     dex: "national",
+    trackForms: true,
   },
   "pokemon-go": {
     name: "Pokémon GO",
     accent: "oklch(0.59 0.15 247)",
     dex: "go-released",
+    trackForms: false,
   },
 } as const;
 
@@ -693,6 +695,30 @@ export type TrackerId = keyof typeof COLLECTION_TRACKERS;
 export type CollectionId = GameId | TrackerId;
 export const TRACKER_IDS = Object.keys(COLLECTION_TRACKERS) as TrackerId[];
 export const COLLECTION_IDS: readonly CollectionId[] = [...GAME_IDS, ...TRACKER_IDS];
+
+export const HOME_REGIONAL_FORM_LABELS: Readonly<Record<string, string>> = {
+  alola: "De Alola",
+  galar: "De Galar",
+  hisui: "De Hisui",
+  paldea: "De Paldea",
+};
+
+// Incoming transfers from HOME. Let's Go has additional origin and history rules.
+// https://home.pokemon.com/en-us/move/
+const HOME_DESTINATIONS: Readonly<Record<string, "connected" | "return-only">> = {
+  "lets-go-pikachu-lets-go-eevee": "return-only",
+  "sword-shield": "connected",
+  "brilliant-diamond-shining-pearl": "connected",
+  "legends-arceus": "connected",
+  "scarlet-violet": "connected",
+  "legends-za": "connected",
+};
+
+export function getHomeTransferMode(id: CollectionId) {
+  return isGameId(id)
+    ? (HOME_DESTINATIONS[GAMES[id].versionGroup] ?? "unavailable")
+    : "unavailable";
+}
 
 // Obtainable in GO but excluded by PvPoke's PvP-oriented release flags.
 export const GO_RELEASE_EXCEPTIONS = [

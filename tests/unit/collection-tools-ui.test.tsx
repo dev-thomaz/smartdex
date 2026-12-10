@@ -5,7 +5,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { collectionCatalog, getTrackerDex } from "@/features/collection/catalog";
-import { getComparisonDexes } from "@/features/collection/comparison-catalog";
+import { getComparisonCatalogs } from "@/features/collection/comparison-catalog";
 import { ComparisonView } from "@/features/collection/components/comparison-view";
 import { TrackerView } from "@/features/collection/components/tracker-view";
 import { closeDB } from "@/lib/storage/db";
@@ -57,11 +57,13 @@ describe("collection tools", () => {
       {
         "lets-go-pikachu": { caught: [109, 1, 808], updatedAt: "" },
         firered: { caught: [1], updatedAt: "" },
-        "pokemon-home": { caught: [1025], updatedAt: "" },
+        "pokemon-home": { caught: [252, 1025], updatedAt: "" },
       },
       "merge",
     );
-    render(<ComparisonView species={collectionCatalog.species} dexes={getComparisonDexes()} />);
+    render(
+      <ComparisonView species={collectionCatalog.species} catalogs={getComparisonCatalogs()} />,
+    );
 
     const destination = screen.getByRole<HTMLSelectElement>("combobox", { name: /Destino/ });
     expect(destination.value).toBe("firered");
@@ -80,11 +82,52 @@ describe("collection tools", () => {
 
     await act(() => useCollectionStore.getState().setCaught("firered", 109, true));
     expect(screen.getByText("Nenhum Pokémon da origem está faltando no destino.")).toBeTruthy();
+
+    await user.selectOptions(source, "pokemon-home");
+    const dex = screen.getByRole<HTMLSelectElement>("combobox", { name: "Pokédex do destino" });
+    expect(dex.value).toBe("kanto");
+    expect(screen.queryByText("Treecko")).toBeNull();
+    await user.selectOptions(dex, "national");
+    expect(screen.getByText("Treecko")).toBeTruthy();
+
     await user.selectOptions(destination, "lets-go-pikachu");
     expect(
       within(source)
         .getAllByRole<HTMLOptionElement>("option")
         .map((option) => option.value),
     ).not.toContain("lets-go-pikachu");
+  });
+
+  it("records Muk's forms separately and uses the selected destination dex for exact matches", async () => {
+    const user = userEvent.setup();
+    await useCollectionStore.getState().setCaught("pokemon-home", 89, true);
+    const home = render(<TrackerView id="pokemon-home" {...getTrackerDex("pokemon-home")} />);
+    await user.type(screen.getByRole("searchbox"), "Muk de Alola");
+    await user.click(await screen.findByText("Forma a informar"));
+    await user.click(screen.getByRole("button", { name: "Muk De Alola obtido" }));
+    await user.click(screen.getByRole("button", { name: "Muk Forma padrão obtido" }));
+    expect(
+      screen.getByRole("button", { name: "Muk De Alola obtido" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    home.unmount();
+
+    render(
+      <ComparisonView species={collectionCatalog.species} catalogs={getComparisonCatalogs()} />,
+    );
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: /Destino/ }),
+      "brilliant-diamond",
+    );
+    await user.selectOptions(screen.getByRole("combobox", { name: /Origem/ }), "pokemon-home");
+    expect(screen.queryByText("Muk")).toBeNull();
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Pokédex do destino" }),
+      "national",
+    );
+    const unconfirmed = screen.getByRole("region", { name: "Formas sem registro no destino" });
+    expect(within(unconfirmed).getByText("De Alola")).toBeTruthy();
+    expect(within(unconfirmed).queryByText("Forma padrão")).toBeNull();
+    expect(screen.getByText("1 Pokémon encontrado")).toBeTruthy();
+    expect(screen.getByText("Forma padrão")).toBeTruthy();
   });
 });

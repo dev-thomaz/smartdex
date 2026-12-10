@@ -27,7 +27,9 @@ próprio progresso. A biblioteca também oferece coleções manuais para Pokémo
   progresso e backup no SmartDex. O HOME usa a Pokédex Nacional da PokéAPI e o GO usa os lançamentos
   registrados pelo PvPoke, complementados com lançamentos confirmados pela equipe do jogo.
 - **Comparar coleções** (`/comparar`): selecione um destino e uma origem com progresso para ver as
-  espécies compatíveis que você possui na origem e ainda precisa no destino.
+  espécies compatíveis que você possui na origem e ainda precisa na Pokédex selecionada. A seleção
+  começa pela Pokédex padrão do jogo. O HOME registra variantes regionais separadamente e o
+  comparativo verifica a forma quando a coleção do HOME é a origem.
 - **Página do Pokémon**: arte oficial, tipos, altura, peso, habilidades, texto da Pokédex do jogo,
   formas regionais, atributos base, golpes (nível, TM, TR, Egg Moves, tutor), cadeia evolutiva com
   condições em português, fraquezas/resistências/imunidades e locais de encontro (incluindo Max
@@ -140,9 +142,8 @@ ilustrações com artes oficiais da PokéAPI (não há fonte licenciada de box a
   como nos jogos Sword/Shield; a interface é em português.
 - Locais de encontro vêm da PokéAPI e podem estar incompletos para alguns métodos. Quando não há
   dados, a página diz isso em vez de preencher.
-- O progresso é por **espécie e por jogo** (formas regionais não são marcadas separadamente). Uma
-  captura conta em todas as Pokédex daquele jogo em que a espécie aparece, e em nenhum outro jogo.
-- O controle de capturas é do SmartDex e não tem relação com o Pokémon HOME.
+- O progresso é por **espécie e por coleção**. No controle manual do HOME, uma espécie conta uma
+  vez no progresso, mesmo quando você marca várias formas regionais.
 - O progresso fica no navegador; use **Ajustes → Backup** para levar a outro aparelho.
 
 ## Atualizar os dados

@@ -22,6 +22,7 @@ import { z } from "zod";
 import {
   GAMES,
   GO_RELEASE_EXCEPTIONS,
+  HOME_REGIONAL_FORM_LABELS,
   VERSION_GROUPS,
   type GameConfig,
   type VersionGroupConfig,
@@ -40,6 +41,7 @@ import {
   type Availability,
   type CatalogEntry,
   type CollectionCatalog,
+  type CollectionForm,
   type GameCatalog,
   type MoveCategory,
   type MoveIndex,
@@ -211,7 +213,7 @@ function formLabel(row: PokemonRow): string {
 
 const EXCLUDED_FORM_TAGS = ["gmax", "totem"];
 
-function isListedForm(row: PokemonRow): boolean {
+function isListedForm(row: Pick<PokemonRow, "name">): boolean {
   const parts = row.name.split("-");
   return !EXCLUDED_FORM_TAGS.some((tag) => parts.includes(tag));
 }
@@ -605,14 +607,24 @@ async function writeJson(file: string, data: unknown) {
 }
 
 async function generateCollectionCatalog() {
+  const regionalForm = new RegExp(
+    `-(${Object.keys(HOME_REGIONAL_FORM_LABELS).join("|")})(?:-standard|-[a-z]+-breed)?$`,
+  );
   const [dex, assetData, goData] = await Promise.all([
     fetchDex("national"),
-    gql<unknown>(`query {
-      pokemon(where: {is_default: {_eq: true}}) {
-        id pokemon_species_id
+    gql<unknown>(
+      `query ($regional: String!) {
+      pokemon(where: { _or: [{is_default: {_eq: true}}, {name: {_regex: $regional}}] }, order_by: { id: asc }) {
+        id name is_default pokemon_species_id
+        pokemonforms {
+          is_battle_only
+          pokemonformnames(where: {language_id: {_eq: ${ENGLISH}}}) { name }
+        }
         pokemonspecy { name pokemonspeciesnames(where: {language_id: {_eq: ${ENGLISH}}}) { name } }
       }
-    }`),
+    }`,
+      { regional: regionalForm.source },
+    ),
     request<unknown>(GO_GAME_MASTER),
   ]);
   const id = z.number().int().positive();
@@ -633,7 +645,15 @@ async function generateCollectionCatalog() {
       pokemon: z.array(
         z.object({
           id,
+          name: z.string().min(1),
+          is_default: z.boolean(),
           pokemon_species_id: id,
+          pokemonforms: z.array(
+            z.object({
+              is_battle_only: z.boolean(),
+              pokemonformnames: z.array(z.object({ name: z.string().nullable() })),
+            }),
+          ),
           pokemonspecy: z.object({
             name: z.string().min(1),
             pokemonspeciesnames: z.array(z.object({ name: z.string().min(1) })),
@@ -649,18 +669,39 @@ async function generateCollectionCatalog() {
     })
     .parse(goData);
 
-  const assets = new Map(pokemon.map((p) => [p.pokemon_species_id, p]));
+  const assets = new Map(pokemon.filter((p) => p.is_default).map((p) => [p.pokemon_species_id, p]));
+  const variants = new Map<number, CollectionForm[]>();
+  for (const p of pokemon) {
+    const region = p.name.match(regionalForm)?.[1];
+    if (
+      p.is_default ||
+      !region ||
+      !isListedForm(p) ||
+      !p.pokemonforms.some((form) => !form.is_battle_only)
+    )
+      continue;
+    const formName = p.pokemonforms.flatMap((form) => form.pokemonformnames)[0]?.name;
+    const breed = formName?.match(/\([^()]+\)$/)?.[0];
+    const label = [HOME_REGIONAL_FORM_LABELS[region], breed].filter(Boolean).join(" ");
+    const forms = variants.get(p.pokemon_species_id) ?? [];
+    forms.push({ id: p.id, slug: p.name, label });
+    variants.set(p.pokemon_species_id, forms);
+  }
   const species = national
     .map(({ entry_number, pokemon_species }) => {
       const speciesId = idFromUrl(pokemon_species.url);
       const asset = assets.get(speciesId);
       if (!asset || speciesId !== entry_number)
         throw new Error(`Invalid National Dex entry ${entry_number}`);
+      const regional = variants.get(speciesId);
       return {
         id: speciesId,
         slug: asset.pokemonspecy.name,
         name: asset.pokemonspecy.pokemonspeciesnames[0]?.name ?? asset.pokemonspecy.name,
         artId: asset.id,
+        ...(regional && {
+          forms: [{ id: asset.id, slug: asset.name, label: "Forma padrão" }, ...regional],
+        }),
       };
     })
     .sort((a, b) => a.id - b.id);

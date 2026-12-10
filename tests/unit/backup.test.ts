@@ -13,7 +13,7 @@ describe("createBackup", () => {
     });
     expect(backup).toEqual({
       app: "smartdex",
-      schemaVersion: 1,
+      schemaVersion: 2,
       exportedAt: "2026-11-04T12:00:00.000Z",
       collections: { sword: { caught: [810, 813], updatedAt: "2026-11-01T00:00:00.000Z" } },
       preferences: { lastGame: "sword", theme: "dark" },
@@ -28,7 +28,7 @@ describe("parseBackup", () => {
       createBackup({
         collections: {
           shield: { caught: [1, 2], updatedAt: "x" },
-          "pokemon-home": { caught: [1025, 1], updatedAt: "x" },
+          "pokemon-home": { caught: [1025, 89], forms: { 89: [10113, 89, 89] }, updatedAt: "x" },
           "pokemon-go": { caught: [132], updatedAt: "x" },
         },
         now,
@@ -38,7 +38,11 @@ describe("parseBackup", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.backup.collections.shield?.caught).toEqual([1, 2]);
-      expect(result.backup.collections["pokemon-home"]?.caught).toEqual([1, 1025]);
+      expect(result.backup.collections["pokemon-home"]).toEqual({
+        caught: [89, 1025],
+        forms: { 89: [89, 10113] },
+        updatedAt: "x",
+      });
       expect(result.backup.collections["pokemon-go"]?.caught).toEqual([132]);
       expect(result.backup.ignoredGames).toEqual([]);
     }

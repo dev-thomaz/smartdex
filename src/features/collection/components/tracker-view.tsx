@@ -20,6 +20,8 @@ import { computeProgressForSpecies } from "../progress";
 import { CollectionSpeciesList } from "./collection-species-list";
 import { ProgressMeter } from "./progress-meter";
 
+const EMPTY_FORMS = {};
+
 export function TrackerView({
   id,
   species,
@@ -34,6 +36,9 @@ export function TrackerView({
   const deferredQuery = useDeferredValue(query);
   const caught = useCaughtSet(id);
   const toggle = useCollectionStore((s) => s.toggle);
+  const owned = useCollectionStore((s) => s.forms[id] ?? EMPTY_FORMS);
+  const toggleForm = useCollectionStore((s) => s.toggleForm);
+  const tracker = COLLECTION_TRACKERS[id];
   const ready = useCollectionStore((s) => s.status === "ready" || s.status === "error");
   const progress = ready
     ? computeProgressForSpecies(
@@ -42,16 +47,29 @@ export function TrackerView({
       )
     : null;
   const filtered = species.filter(
-    (entry) => matchesStatus(entry, status, caught) && matchesQuery(entry, ALL_DEX, deferredQuery),
+    (entry) =>
+      matchesStatus(entry, status, caught) &&
+      (matchesQuery(entry, ALL_DEX, deferredQuery) ||
+        (tracker.trackForms &&
+          entry.forms?.some((form) =>
+            matchesQuery(
+              { id: entry.id, name: `${entry.name} ${form.label}`, slug: form.slug },
+              ALL_DEX,
+              deferredQuery,
+            ),
+          ))),
   );
 
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold sm:text-3xl">{COLLECTION_TRACKERS[id].name}</h1>
+          <h1 className="text-2xl font-bold sm:text-3xl">{tracker.name}</h1>
           <p className="text-muted-foreground">
-            Marque as espécies que você tem. Sua coleção fica salva neste navegador.
+            {tracker.trackForms
+              ? "Marque as espécies e as formas regionais que você tem no HOME."
+              : "Marque as espécies que você tem."}{" "}
+            Sua coleção fica salva neste navegador.
           </p>
         </div>
         <Button asChild variant="outline" className="min-h-11 gap-2">
@@ -85,7 +103,13 @@ export function TrackerView({
         <CollectionSpeciesList
           key={`${status}:${deferredQuery}`}
           species={filtered}
-          tracking={{ caught, onToggle: (speciesId) => void toggle(id, speciesId) }}
+          tracking={{
+            caught,
+            onToggle: (speciesId) => void toggle(id, speciesId),
+            regional: tracker.trackForms
+              ? { owned, onToggle: (speciesId, formId) => void toggleForm(id, speciesId, formId) }
+              : undefined,
+          }}
         />
       )}
     </div>

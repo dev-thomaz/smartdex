@@ -4,17 +4,20 @@
  * Schema history — bump DB_VERSION and add a branch to `upgrade` for every
  * structural change; never edit an existing branch.
  *   v1: `collections` (keyPath gameId) and `preferences` (out-of-line keys).
+ *   v2: `collections` may also store registered forms by species.
  */
 
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import type { OwnedForms } from "@/types/domain";
 
 export const DB_NAME = "smartdex";
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export interface StoredCollection {
   gameId: string;
   /** National Pokédex numbers (species ids) marked as caught. */
   caught: number[];
+  forms?: OwnedForms;
   updatedAt: string;
 }
 
@@ -34,10 +37,15 @@ export function getDB(): Promise<IDBPDatabase<SmartDexDB>> {
     return Promise.reject(new Error("IndexedDB indisponível neste navegador."));
   }
   dbPromise ??= openDB<SmartDexDB>(DB_NAME, DB_VERSION, {
-    upgrade(db, oldVersion) {
+    async upgrade(db, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) {
         db.createObjectStore("collections", { keyPath: "gameId" });
         db.createObjectStore("preferences");
+      }
+      if (oldVersion === 1) {
+        for await (const cursor of transaction.objectStore("collections")) {
+          await cursor.update({ ...cursor.value, forms: cursor.value.forms ?? {} });
+        }
       }
     },
   }).catch((error: unknown) => {

@@ -1,7 +1,8 @@
 import { IDBFactory } from "fake-indexeddb";
+import { openDB } from "idb";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { closeDB, readAllCollections } from "@/lib/storage/db";
+import { closeDB, DB_NAME, readAllCollections, type SmartDexDB } from "@/lib/storage/db";
 import { resetCollectionStore, useCollectionStore } from "@/stores/collection-store";
 
 const store = () => useCollectionStore.getState();
@@ -20,6 +21,38 @@ async function reopen() {
 }
 
 describe("collection persistence", () => {
+  it("upgrades old HOME marks without guessing which form was caught", async () => {
+    const legacy = await openDB<SmartDexDB>(DB_NAME, 1, {
+      upgrade(db) {
+        db.createObjectStore("collections", { keyPath: "gameId" });
+        db.createObjectStore("preferences");
+      },
+    });
+    await legacy.put("collections", {
+      gameId: "pokemon-home",
+      caught: [89],
+      updatedAt: "2026-12-09",
+    });
+    legacy.close();
+
+    await store().hydrate();
+    expect(store().caught["pokemon-home"]).toEqual(new Set([89]));
+    expect(store().forms["pokemon-home"]).toEqual({});
+    expect(await readAllCollections()).toMatchObject([
+      { gameId: "pokemon-home", caught: [89], forms: {} },
+    ]);
+
+    await store().toggleForm("pokemon-home", 89, 10113);
+    await store().toggleForm("pokemon-home", 89, 89);
+    await reopen();
+    expect(store().caught["pokemon-home"]).toEqual(new Set([89]));
+    expect(store().forms["pokemon-home"]).toEqual({ 89: [10113, 89] });
+    await store().toggleForm("pokemon-home", 89, 89);
+    expect(store().caught["pokemon-home"]).toEqual(new Set([89]));
+    await store().toggleForm("pokemon-home", 89, 10113);
+    expect(store().caught["pokemon-home"]).toEqual(new Set());
+  });
+
   it("persists caught species across reloads", async () => {
     await store().toggle("sword", 810);
     await store().toggle("sword", 813);

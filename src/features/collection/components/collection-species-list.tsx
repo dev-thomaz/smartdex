@@ -1,42 +1,120 @@
 "use client";
 
-import { Check, Plus } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { PokemonArtwork } from "@/components/pokemon/pokemon-artwork";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/features/pokedex/filters";
 import { cn } from "@/lib/utils";
-import type { CollectionSpecies } from "@/types/domain";
+import type { CollectionForm, CollectionSpecies, OwnedForms } from "@/types/domain";
 
 const PAGE_SIZE = 48;
 const row = "flex w-full items-center gap-3 rounded-xl border bg-card p-2.5 text-left sm:px-3";
+
+export type CollectionListEntry = CollectionSpecies & { form?: CollectionForm };
 
 export function CollectionSpeciesList({
   species,
   tracking,
 }: {
-  species: readonly CollectionSpecies[];
-  tracking?: { caught: ReadonlySet<number>; onToggle: (id: number) => void };
+  species: readonly CollectionListEntry[];
+  tracking?: {
+    caught: ReadonlySet<number>;
+    onToggle: (id: number) => void;
+    regional?: { owned: OwnedForms; onToggle: (id: number, formId: number) => void };
+  };
 }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
 
   return (
     <div className="flex flex-col gap-4">
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {species.slice(0, limit).map(({ id, name, artId }) => {
+        {species.slice(0, limit).map(({ id, name, artId, form, forms }) => {
+          const regional = tracking?.regional;
+          const caught = tracking?.caught.has(id) ?? false;
+          const owned =
+            forms?.filter(({ id: formId }) => regional?.owned[id]?.includes(formId)) ?? [];
+          const unspecified = Boolean(regional && forms && caught && owned.length === 0);
+          const label =
+            form?.label ?? (owned.length ? owned.map((item) => item.label).join(" · ") : undefined);
           const contents = (
             <>
-              <PokemonArtwork pokemonId={artId} name="" size={48} className="size-12 shrink-0" />
+              <PokemonArtwork
+                pokemonId={form?.id ?? owned[0]?.id ?? artId}
+                name=""
+                size={48}
+                className="size-12 shrink-0"
+              />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="tabular text-xs text-muted-foreground">{formatNumber(id)}</span>
                 <span className="font-semibold">{name}</span>
+                {label && <span className="text-xs text-muted-foreground">{label}</span>}
               </span>
             </>
           );
-          const caught = tracking?.caught.has(id) ?? false;
+          if (tracking && regional && forms) {
+            return (
+              <li key={id}>
+                <details className={cn("rounded-xl border bg-card", caught && "border-caught")}>
+                  <summary
+                    className={cn(
+                      row,
+                      "cursor-pointer border-0 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring [&::-webkit-details-marker]:hidden",
+                    )}
+                  >
+                    {contents}
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {unspecified ? "Forma a informar" : "Formas"}
+                    </span>
+                    <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
+                  </summary>
+                  <div className="flex flex-col gap-1 border-t p-2">
+                    {forms.map((item) => {
+                      const checked = owned.some(({ id }) => id === item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-label={`${name} ${item.label} obtido`}
+                          aria-pressed={checked}
+                          onClick={() => regional.onToggle(id, item.id)}
+                          className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-left text-sm font-medium outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring"
+                        >
+                          <PokemonArtwork
+                            pokemonId={item.id}
+                            name=""
+                            size={32}
+                            className="size-8 shrink-0"
+                          />
+                          <span className="flex-1">{item.label}</span>
+                          {checked ? (
+                            <Check className="size-4 shrink-0 text-caught" aria-hidden="true" />
+                          ) : (
+                            <Plus
+                              className="size-4 shrink-0 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                    {unspecified && (
+                      <Button
+                        variant="ghost"
+                        className="min-h-11 justify-start"
+                        onClick={() => tracking.onToggle(id)}
+                      >
+                        Remover marcação antiga
+                      </Button>
+                    )}
+                  </div>
+                </details>
+              </li>
+            );
+          }
           return (
-            <li key={id}>
+            <li key={form?.id ?? id}>
               {tracking ? (
                 <button
                   type="button"
