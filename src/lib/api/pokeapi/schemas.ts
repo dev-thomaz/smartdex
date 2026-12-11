@@ -147,7 +147,6 @@ export const rawAbilitySchema = z.object({
   flavor_text_entries: z.array(
     localizedText.extend({ flavor_text: z.string(), version_group: namedResource }),
   ),
-  effect_entries: z.array(localizedText.extend({ short_effect: z.string() })),
 });
 export type RawAbility = z.infer<typeof rawAbilitySchema>;
 

@@ -48,13 +48,10 @@ async function getAbilityInfo(
   try {
     const raw = await fetchPokeApi(`ability/${slug}`, rawAbilitySchema);
     const name = raw.names.find((n) => n.language.name === ENGLISH)?.name ?? prettifySlug(slug);
-    const flavor =
-      raw.flavor_text_entries.find(
-        (f) => f.language.name === ENGLISH && versionGroups.includes(f.version_group.name),
-      )?.flavor_text ??
-      raw.effect_entries.find((e) => e.language.name === ENGLISH)?.short_effect ??
-      null;
-    return { slug, name, hidden, description: flavor ? cleanFlavorText(flavor) : null };
+    const flavor = raw.flavor_text_entries.find(
+      (f) => f.language.name === ENGLISH && versionGroups.includes(f.version_group.name),
+    )?.flavor_text;
+    return { slug, name, hidden, description: cleanFlavorText(flavor ?? "") || null };
   } catch {
     return { slug, name: prettifySlug(slug), hidden, description: null };
   }
@@ -93,7 +90,7 @@ export async function getPokemonDetail(
   const moveNameBySlug = new Map(Object.values(moveIndex.moves).map((m) => [m.slug, m.name]));
 
   // Abilities exist from Gen III and hidden abilities from Gen V.
-  const mechanics = mechanicsFor(vg.generation);
+  const mechanics = mechanicsFor(vg);
   const abilities = mechanics.abilities
     ? await Promise.all(
         adaptAbilities(pokemon, vg.generation)

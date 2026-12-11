@@ -1,5 +1,4 @@
 import { TypeBadge } from "@/components/pokemon/type-badge";
-import { mechanicsFor } from "@/features/games/config";
 import type { TypeName } from "@/types/domain";
 
 import {
@@ -39,7 +38,15 @@ function Group({ title, items, empty }: { title: string; items: Matchup[]; empty
   );
 }
 
-export function TypeMatchups({ types, generation }: { types: TypeName[]; generation: number }) {
+export function TypeMatchups({
+  types,
+  generation,
+  hasAbilities,
+}: {
+  types: TypeName[];
+  generation: number;
+  hasAbilities: boolean;
+}) {
   const profile = defensiveProfile(types, getTypeChart(generation));
   return (
     <div className="flex flex-col gap-5">
@@ -48,8 +55,7 @@ export function TypeMatchups({ types, generation }: { types: TypeName[]; generat
       <Group title="Imune a" items={profile.immunities} empty="Nenhuma imunidade." />
       <p className="text-xs text-muted-foreground">
         Dano recebido de golpes de cada tipo, pela tabela da Geração {generation}.
-        {mechanicsFor(generation).abilities &&
-          " Habilidades (como Levitate) podem alterar estes valores."}
+        {hasAbilities && " Habilidades (como Levitate) podem alterar estes valores."}
       </p>
     </div>
   );

@@ -50,6 +50,8 @@ export interface VersionGroupConfig {
   pokedexes: GamePokedex[];
   /** PokéAPI version groups whose learnsets and machines belong to this game. */
   learnsetVersionGroups: string[];
+  /** Exception for games released after abilities were introduced. */
+  hasAbilities?: false;
   /**
    * Last generation included in the in-game National Pokédex, when it differs
    * from the game's generation (BDSP is Gen VIII but its National Dex stops at 493).
@@ -87,10 +89,14 @@ export interface GenerationMechanics {
   splitSpecialStat: boolean;
 }
 
-export function mechanicsFor(generation: number): GenerationMechanics {
+export function mechanicsFor({
+  generation,
+  hasAbilities,
+}: VersionGroupConfig): GenerationMechanics {
+  const abilities = generation >= 3 && hasAbilities !== false;
   return {
-    abilities: generation >= 3,
-    hiddenAbilities: generation >= 5,
+    abilities,
+    hiddenAbilities: abilities && generation >= 5,
     splitSpecialStat: generation >= 2,
   };
 }
@@ -311,6 +317,7 @@ export const VERSION_GROUPS = {
     regionLabel: "Kanto",
     pokedexes: [regional("letsgo-kanto", "Pokédex de Kanto", "Kanto")],
     learnsetVersionGroups: ["lets-go-pikachu-lets-go-eevee"],
+    hasAbilities: false,
     preferredFormTag: "alola",
   },
   "sword-shield": {
@@ -354,6 +361,7 @@ export const VERSION_GROUPS = {
     regionLabel: "Hisui",
     pokedexes: [regional("hisui", "Pokédex de Hisui", "Hisui")],
     learnsetVersionGroups: ["legends-arceus"],
+    hasAbilities: false,
     preferredFormTag: "hisui",
   },
   "scarlet-violet": {
@@ -379,6 +387,7 @@ export const VERSION_GROUPS = {
       regional("hyperspace", "Pokédex do Hiperespaço", "Hiperespaço", "dlc", "Mega Dimension"),
     ],
     learnsetVersionGroups: ["legends-za", "mega-dimension"],
+    hasAbilities: false,
   },
 } satisfies Record<string, VersionGroupConfig>;
 

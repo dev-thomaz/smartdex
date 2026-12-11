@@ -23,6 +23,7 @@ import { formatHeight, formatWeight } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import type { PokemonDetail } from "@/types/domain";
 
+import { AbilityDetails } from "./ability-details";
 import { EncountersPanel } from "./encounters-panel";
 import { EvolutionTree, findParent } from "./evolution-tree";
 import { MovesPanel } from "./moves-panel";
@@ -41,7 +42,7 @@ const SECTIONS = [
 export function PokemonDetailView({ game, detail }: { game: GameId; detail: PokemonDetail }) {
   const config = getGame(game);
   const vg = getVersionGroup(config.versionGroup);
-  const mechanics = mechanicsFor(vg.generation);
+  const mechanics = mechanicsFor(vg);
   const coverage = getLibraryGame(game)?.coverage ?? null;
   const generationLabel = GENERATIONS[vg.generation]?.label ?? `Geração ${vg.generation}`;
   const resolved = resolveEntry(vg.id, detail.slug);
@@ -190,7 +191,7 @@ export function PokemonDetailView({ game, detail }: { game: GameId; detail: Poke
             </div>
           )}
 
-          <dl className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+          <dl className="grid grid-cols-2 gap-3">
             <div className="rounded-2xl bg-muted/60 px-4 py-3">
               <dt className="text-sm text-muted-foreground">Altura</dt>
               <dd className="tabular font-bold">{formatHeight(detail.heightDm)}</dd>
@@ -200,10 +201,22 @@ export function PokemonDetailView({ game, detail }: { game: GameId; detail: Poke
               <dd className="tabular font-bold">{formatWeight(detail.weightHg)}</dd>
             </div>
             {mechanics.abilities && (
-              <div className="col-span-2 rounded-2xl bg-muted/60 px-4 py-3 xl:col-span-1">
-                <dt className="text-sm text-muted-foreground">Habilidades</dt>
-                <dd className="font-bold">
-                  {detail.abilities.map((a) => a.name + (a.hidden ? " (oculta)" : "")).join(", ")}
+              <div className="col-span-2 rounded-2xl bg-muted/60 px-4 py-3">
+                <dt className="mb-2 text-sm text-muted-foreground">Habilidades</dt>
+                <dd>
+                  {detail.abilities.length > 0 ? (
+                    <ul className="flex flex-wrap gap-2">
+                      {detail.abilities.map((ability) => (
+                        <li key={`${ability.slug}:${ability.hidden}`}>
+                          <AbilityDetails ability={ability} />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      Habilidades indisponíveis na PokéAPI.
+                    </p>
+                  )}
                 </dd>
               </div>
             )}
@@ -273,7 +286,11 @@ export function PokemonDetailView({ game, detail }: { game: GameId; detail: Poke
 
       <div className="grid gap-6 lg:grid-cols-2">
         <DetailSection id="tipos" title="Fraquezas e resistências">
-          <TypeMatchups types={detail.types} generation={vg.generation} />
+          <TypeMatchups
+            types={detail.types}
+            generation={vg.generation}
+            hasAbilities={mechanics.abilities}
+          />
         </DetailSection>
         <DetailSection id="atributos" title="Atributos base">
           {!mechanics.splitSpecialStat && (
